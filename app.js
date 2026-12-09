@@ -2431,9 +2431,10 @@ var qrcode = function() {
   function cab(contenido, extra) {
     return '<header class="cab"><div class="cont">' + contenido + "</div>" + (extra || "") + "</header>";
   }
-  function barraUsuario(volver) {
-    return '<div class="fila ent"><span class="marca">' + (volver ? '<a href="' + h(volver[0]) + '" data-ir>‹ ' + h(volver[1]) + "</a>" : logoTaqui()) + '</span>' +
-      (S ? '<button class="btn txt" style="color:#D8CCE2" data-salir>Salir</button>' : "") + "</div>";
+  function barraUsuario(volver, logo) {
+    return '<div class="fila ent"><span class="marca">' + (volver ? '<a class="volver" href="' + h(volver[0]) + '" data-ir>‹ ' + h(volver[1]) + "</a>" : logoTaqui()) + '</span>' +
+      '<div class="fila" style="gap:14px">' + (logo ? '<img class="logo-prod" src="' + h(logo) + '" alt="">' : "") +
+      (S ? '<button class="btn txt" style="color:#D8CCE2" data-salir>Salir</button>' : "") + "</div></div>";
   }
   raiz.addEventListener("click", function (e) { if (e.target.closest("[data-salir]")) salir(); });
 
@@ -2505,7 +2506,7 @@ var qrcode = function() {
   }
 
   function vNuevaProductora() {
-    poner(cab(barraUsuario(["/", "Inicio"]) + "<h1>Tu productora</h1><p class=\"sub\">Se hace una sola vez. Después creás todos los eventos que quieras.</p>") +
+    poner(cab(barraUsuario(["/", "Inicio"]) + "<h1>Tu productora</h1>") +
       '<main class="cont ang"><div class="tarj">' +
       '<label>Nombre<input id="np-n" maxlength="80" placeholder="Ej.: Productora del Sur"></label>' +
       '<label>Dirección<input id="np-s" maxlength="40" autocapitalize="off" placeholder="productora-del-sur"></label>' +
@@ -2527,7 +2528,9 @@ var qrcode = function() {
   }
 
   // ---------- productora: eventos y ajustes ----------
-  var ESTADO_PUB = { borrador: '<span class="chip">Borrador</span>', pagado: '<span class="chip esp">Pagado · sin publicar</span>', publicado: '<span class="chip ok">Publicado</span>' };
+  var ESTADOS = { borrador: ["Borrador", "bor"], pagado: ["Pagado", "bor"], publicado: ["Publicado", "pub"], finalizado: ["Finalizado", "fin"] };
+  function estadoDe(e) { var fin = e.hasta || e.fecha; return e.estado_pub === "publicado" && fin && new Date(fin) < new Date() ? "finalizado" : (e.estado_pub || "borrador"); }
+  function estadoTxt(e) { var x = ESTADOS[estadoDe(e)] || ESTADOS.borrador; return '<span class="est est-' + x[1] + '">' + x[0] + "</span>"; }
   function vProductora(id) {
     cargando();
     Promise.all([rpc("tk_a_productora", { p_productora: id }), rpc("tk_a_eventos", { p_productora: id })]).then(function (rs) {
@@ -2537,13 +2540,13 @@ var qrcode = function() {
       var evs = (E.eventos || []).map(function (e) {
         return '<a class="tarj link" href="/ev/' + e.id + '" data-ir><div class="fila" style="align-items:flex-start;gap:14px">' +
           (e.imagen_url ? '<img class="flyer" src="' + h(e.imagen_url) + '" alt="">' : '<div class="flyer"></div>') +
-          '<div class="col" style="gap:4px;flex:1;min-width:0"><div class="fila ent"><b>' + h(e.titulo) + "</b>" + (ESTADO_PUB[e.estado_pub] || "") + "</div>" +
+          '<div class="col" style="gap:4px;flex:1;min-width:0"><div class="fila ent"><b>' + h(e.titulo) + "</b>" + estadoTxt(e) + "</div>" +
           '<span class="chico">' + (e.fecha ? h(fecha(e.fecha)) + (e.lugar ? " · " + h(e.lugar) : "") : "Sin fecha") + "</span>" +
           '<span class="chico">' + e.organizadores + " organizadores" + (e.pendientes ? " · <b style=\"color:var(--rojo)\">" + e.pendientes + " por aprobar</b>" : "") +
           " · " + e.invitados + (e.lugares ? " de " + e.lugares : "") + " invitados</span></div></div></a>";
       }).join("");
       var engranaje = duena ? '<a class="icono" style="color:#D8CCE2" href="/p/' + id + '/config" data-ir title="Configuración" aria-label="Configuración"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>' : "";
-      poner(cab(barraUsuario(["/", "Inicio"]) + '<div class="fila ent"><h1>' + h(P.nombre) + "</h1>" + engranaje + "</div>") +
+      poner(cab(barraUsuario(["/", "Inicio"], P.logo_url) + '<div class="fila ent"><h1>' + h(P.nombre) + "</h1>" + engranaje + "</div>") +
         '<main class="cont">' +
         '<section class="col"><div class="fila ent"><h2>Tus eventos</h2>' + (duena ? '<button class="btn chico" id="pe-nuevo" style="color:#fff">+ Nuevo evento</button>' : "") + "</div>" +
         '<div class="tarj oculto" id="pe-form"><label>Nombre del evento<input id="pe-t" maxlength="120" placeholder="Ej.: Fiesta de egresados · Promo 2026"></label>' +
@@ -2564,13 +2567,24 @@ var qrcode = function() {
     rpc("tk_a_productora", { p_productora: id }).then(function (P) {
       if (!P.ok) return poner(cab(barraUsuario(["/", "Inicio"])) + '<main class="cont"><p class="aviso mal">' + h(msg(P)) + "</p></main>");
       var puerta = APP.replace(/^https?:\/\//, "") + "/puerta";
-      poner(cab(barraUsuario(["/p/" + id, P.nombre]) + "<h1>Configuración</h1>") +
+      poner(cab(barraUsuario(["/p/" + id, P.nombre], P.logo_url) + "<h1>Configuración</h1>") +
         '<main class="cont ang">' +
-        '<section class="tarj"><h2>Productora</h2><div class="res-f"><span>Nombre</span><b>' + h(P.nombre) + '</b></div><div class="res-f"><span>Dirección</span><b>' + h(P.slug) + "</b></div></section>" +
+        '<section class="tarj"><h2>Productora</h2><div class="res-f"><span>Nombre</span><b>' + h(P.nombre) + '</b></div><div class="res-f"><span>Dirección</span><b>' + h(P.slug) + "</b></div>" +
+        '<div class="res-f"><span>Logo</span><div class="fila" style="gap:10px">' + (P.logo_url ? '<img class="logo-conf" id="pl-img" src="' + h(P.logo_url) + '" alt="">' : "") +
+        (P.rol === "duena" ? '<label class="btn sec chico" style="flex-direction:row">' + (P.logo_url ? "Cambiar" : "Elegir imagen") + '<input type="file" id="pl-f" accept="image/png,image/jpeg,image/webp" class="oculto"></label>' +
+          (P.logo_url ? '<button class="btn txt" id="pl-x">Quitar</button>' : "") : (P.logo_url ? "" : "–")) + "</div></div></section>" +
         (P.rol === "duena" ? '<section class="tarj"><h2>Puerta</h2><div class="res-f"><span>Link de puerta</span><b><a href="/puerta?p=' + h(P.slug) + '" data-ir>' + h(puerta) + "</a></b></div>" +
           '<label>PIN de puerta<input id="pp-pin" inputmode="numeric" maxlength="6" placeholder="' + (P.pin_puerta ? "••••" : "4 a 6 números") + '"></label>' +
           '<button class="btn sec" id="pp-ok">Guardar PIN</button><p class="error" id="pp-err"></p></section>' : "") +
         "</main>");
+      function logo(u) { rpc("tk_a_logo_productora", { p_productora: id, p_url: u }).then(function (r) { if (!r.ok) return toast(msg(r)); toast(u ? "Logo actualizado" : "Logo quitado"); vConfigProductora(id); }); }
+      if ($("#pl-f")) $("#pl-f").onchange = function () {
+        var f = this.files[0]; if (!f) return;
+        if (f.size > 5 * 1024 * 1024) return toast("La imagen pesa más de 5 MB.");
+        toast("Subiendo imagen…");
+        subir(id, f).then(function (u) { if (!u) return toast("No se pudo subir la imagen."); logo(u); });
+      };
+      if ($("#pl-x")) $("#pl-x").onclick = function () { logo(""); };
       if ($("#pp-ok")) $("#pp-ok").onclick = function () {
         rpc("tk_a_pin_puerta", { p_productora: id, p_pin: $("#pp-pin").value.trim() }).then(function (r) { if (!r.ok) return ($("#pp-err").textContent = msg(r)); toast("PIN de puerta guardado"); vConfigProductora(id); });
       };
@@ -2591,23 +2605,23 @@ var qrcode = function() {
       if (tab === "opciones") tab = "entradas";
       if (!tabs.some(function (t) { return t[0] === tab; })) tab = tabs[0][0];
       var s = E.seguimiento;
-      poner(cab(barraUsuario(["/p/" + E.productora.id, E.productora.nombre]) +
+      var est = estadoDe(E);
+      poner(cab(barraUsuario(["/p/" + E.productora.id, E.productora.nombre], E.productora.logo_url) +
         '<div class="fila" style="gap:14px;align-items:flex-start">' + (E.imagen_url ? '<img class="flyer" src="' + h(E.imagen_url) + '" alt="">' : "") +
-        '<div class="col" style="gap:4px"><h1>' + h(E.titulo) + '</h1><span class="sub">' + (E.fecha ? h(fechaR(E.fecha, E.hasta)) + (E.lugar ? " · " + h(E.lugar.nombre) : "") : "Sin fecha") + "</span><span>" + (ESTADO_PUB[E.estado_pub] || "") + "</span></div></div>" +
-        '<div class="nums">' + (solo ? "" : "<div><b>" + s.organizadores + "</b><span>organizadores</span></div><div><b>" + s.pendientes + "</b><span>por aprobar</span></div>") + "<div><b>" + (s.cargados + s.enviados) + (E.cupo_total ? '<small style="font-size:14px;color:#B3A6BC"> / ' + E.cupo_total + "</small>" : "") + "</b><span>invitados</span></div><div><b>" + s.enviados + "</b><span>entradas enviadas</span></div><div><b>" + s.ingresos + "</b><span>ingresaron</span></div></div>" +
+        '<div class="col ev-tit est-borde-' + (ESTADOS[est] || ESTADOS.borrador)[1] + '">' + estadoTxt(E) + "<h1>" + h(E.titulo) + '</h1><span class="sub">' + (E.fecha ? h(fechaR(E.fecha, E.hasta)) + (E.lugar ? " · " + h(E.lugar.nombre) : "") : "Sin fecha") + "</span></div></div>" +
+        (E.estado_pub !== "publicado" ? "" : '<div class="nums">' + (solo ? "" : "<div><b>" + s.organizadores + "</b><span>organizadores</span></div><div><b>" + s.pendientes + "</b><span>por aprobar</span></div>") + "<div><b>" + (s.cargados + s.enviados) + (E.cupo_total ? '<small style="font-size:14px;color:#B3A6BC"> / ' + E.cupo_total + "</small>" : "") + "</b><span>invitados</span></div><div><b>" + s.enviados + "</b><span>entradas enviadas</span></div><div><b>" + s.ingresos + "</b><span>ingresaron</span></div></div>") +
         '<nav class="tabs">' + tabs.map(function (t) { return '<a href="' + (t[2] || "/ev/" + id + "/" + t[0]) + '" data-ir class="' + (t[0] === tab ? "act" : "") + '">' + t[1] + avance(E, t[0]) + "</a>"; }).join("") + "</nav>") +
         '<main class="cont" id="ev-cuerpo"></main>');
       ({ datos: tDatos, organizadores: tOrganizadores, entradas: tOpciones, publicar: tPublicar })[tab](E, $("#ev-cuerpo"));
     });
   }
-  function avance(E, tab) {   // cuántos datos de cada paso están completos
-    var cfg = E.config, l = E.lugar || {}, v;
-    if (tab === "datos") v = [E.titulo, E.descripcion, cfg.dress_code, E.imagen_url, E.fecha, l.nombre, l.direccion, E.cupo_total];
-    else if (tab === "entradas") v = cfg.otros_organizadores === false ? [cfg.cierre_dias != null] : [cfg.tope_organizadores, cfg.cupo_organizador, cfg.cierre_dias != null];   // la opción «tiene entrada» siempre tiene valor
-    else if (tab === "publicar") v = [E.estado_pub === "publicado"];
+  function avance(E, tab) {   // ✓ si el paso tiene lo necesario para publicar; punto amarillo si falta algo
+    var cfg = E.config, ok;
+    if (tab === "datos") ok = !!(E.titulo && E.fecha && E.lugar && E.cupo_total);
+    else if (tab === "entradas") ok = cfg.otros_organizadores != null && cfg.cierre_dias != null && (cfg.otros_organizadores === false || !!cfg.cupo_organizador);
+    else if (tab === "publicar") { if (E.estado_pub !== "publicado") return ""; ok = true; }
     else return "";
-    var n = v.filter(Boolean).length;
-    return ' <span class="av' + (n === v.length ? " ok" : "") + '">' + (tab === "publicar" ? (n ? "✓" : "") : n + "/" + v.length) + "</span>";
+    return ok ? ' <span class="av ok" aria-label="Completo">✓</span>' : ' <span class="av pend" aria-label="Falta completar"></span>';
   }
   function tDatos(E, c) {
     var l = aLocal(E.fecha), cfg = E.config;
@@ -2621,7 +2635,7 @@ var qrcode = function() {
       '<button class="btn txt' + (E.imagen_url ? "" : " oculto") + '" id="d-img-x">Quitar</button></div></div></section>' +
       '<section class="tarj"><h2>Fecha, lugar y cantidad de invitados</h2>' +
       '<label>Día<input type="date" id="d-f" value="' + l.f + '"></label>' +
-      '<div class="dos"><label>Desde<input type="time" id="d-h" value="' + l.h + '"></label><label>Hasta <span class="op">(opcional)</span><input type="time" id="d-h2" value="' + aLocal(E.hasta).h + '"></label></div>' +
+      '<div class="dos"><label>Desde<input type="time" id="d-h" value="' + l.h + '"></label><label>Hasta <span class="op">(opcional)</span> <span class="chipm oculto" id="d-mas">+1 día</span><input type="time" id="d-h2" value="' + aLocal(E.hasta).h + '"></label></div>' +
       '<label>Lugar<input id="d-ln" maxlength="120" value="' + h(E.lugar ? E.lugar.nombre : "") + '" placeholder="Ej.: Salón Los Aromos"></label>' +
       '<label>Dirección<input id="d-ld" maxlength="200" value="' + h(E.lugar ? E.lugar.direccion || "" : "") + '" placeholder="Calle, número, localidad"></label>' +
       '<label>Cantidad total de invitados<input type="number" id="d-c" min="1" max="5000" value="' + (E.cupo_total || "") + '" placeholder="Ej.: 300"></label>' +
@@ -2641,6 +2655,8 @@ var qrcode = function() {
       $("#d-prev").src = u || ""; $("#d-prev").classList.toggle("oculto", !u); $("#d-prev0").classList.toggle("oculto", !!u); $("#d-img-x").classList.toggle("oculto", !u);
     }
     $("#d-img-x").onclick = function () { rpc("tk_a_config_evento", { p_espectaculo: E.id, p_cambios: { imagen_url: "" } }).then(function (r) { if (!r.ok) return toast(msg(r)); flyer(""); }); };
+    function masDia() { var a = $("#d-h").value, z = $("#d-h2").value; $("#d-mas").classList.toggle("oculto", !(a && z && z <= a)); }
+    $("#d-h").addEventListener("input", masDia); $("#d-h2").addEventListener("input", masDia); masDia();
     $("#d-ok").onclick = function () {
       var b = this, err = $("#d-err"); err.textContent = ""; b.disabled = true;
       rpc("tk_a_config_evento", { p_espectaculo: E.id, p_cambios: { titulo: $("#d-t").value, descripcion: $("#d-d").value, dress_code: $("#d-dc").value } }).then(function (r) {
