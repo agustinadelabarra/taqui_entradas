@@ -2338,10 +2338,24 @@ var qrcode = function() {
   function dia(iso) { if (!iso) return ""; var p = partes(iso); return (+p.day) + "/" + (+p.month); }
   function aLocal(iso) { if (!iso) return { f: "", h: "" }; var p = partes(iso); return { f: p.year + "-" + p.month + "-" + p.day, h: (p.hour === "24" ? "00" : p.hour) + ":" + p.minute }; }
   function deLocal(f, hh) { return f && hh ? f + "T" + hh + ":00-03:00" : null; }   // Argentina, sin horario de verano
+  var ICO_WA = '<svg width="16" height="16" viewBox="0 0 24 24" fill="#1FA855" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.7-1.2 2.2 2.2 0 0 0 .2-1.2c-.1-.1-.3-.2-.5-.3z"/></svg>';
+  var ICO_MAIL = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>';
+  function normCel(t) {   // celular → +549 + área + número (Argentina) o +<país>… (otro país); "" si no se puede
+    var s0 = String(t || "").trim(), d = s0.replace(/\D/g, ""), intl = /^\+|^00/.test(s0);
+    if (/^00/.test(s0)) d = d.slice(2);
+    if (intl || /^54/.test(d) && d.length >= 12) {
+      if (!/^54/.test(d)) return d.length >= 8 ? "+" + d : "";          // otro país: tal cual
+      d = d.slice(2); if (d[0] === "9") d = d.slice(1);                   // +54 9 … o +54 …
+    }
+    if (d[0] === "0") d = d.slice(1);                                     // 011 …
+    if (d.length === 10 && d.slice(0, 2) === "15") return "";              // 15 5555-1234: falta la característica
+    if (d.length === 12) for (var a = 2; a <= 4; a++) if (d.substr(a, 2) === "15") { d = d.slice(0, a) + d.slice(a + 2); break; }   // 11 15 5555-1234
+    return d.length === 10 ? "+549" + d : "";
+  }
+  function celLindo(c) { var m = /^\+549(\d{10})$/.exec(c || ""); if (!m) return c || ""; var d = m[1], a = d.slice(0, 2) === "11" ? 2 : 3; return d.slice(0, a) + " " + d.slice(a, 6) + "-" + d.slice(6); }
   function waUrl(tel, texto) {
-    var d = String(tel || "").replace(/\D/g, "");
-    if (d.length === 10) d = "549" + d; else if (d.length === 11 && d[0] === "0") d = "549" + d.slice(1);
-    return "https://wa.me/" + (d.length >= 10 ? d : "") + "?text=" + encodeURIComponent(texto);
+    var c = normCel(tel);
+    return "https://wa.me/" + (c ? c.slice(1) : "") + "?text=" + encodeURIComponent(texto);
   }
   var ERR = {
     sin_sesion: "Tu sesión venció. Volvé a entrar.", sin_permiso: "No tenés permiso para esto.", red: "No hay conexión. Probá de nuevo.",
@@ -2626,7 +2640,7 @@ var qrcode = function() {
   function avance(E, tab) {   // ✓ si el paso tiene lo necesario para publicar; punto amarillo si falta algo
     var cfg = E.config, ok;
     if (tab === "datos") ok = !!(E.titulo && E.fecha && E.lugar && E.cupo_total);
-    else if (tab === "entradas") ok = cfg.otros_organizadores != null && cfg.cierre_dias != null && (cfg.otros_organizadores === false || !!cfg.cupo_organizador);
+    else if (tab === "entradas") ok = cfg.otros_organizadores != null && cfg.envio != null && cfg.cierre_dias != null && (cfg.otros_organizadores === false || !!cfg.cupo_organizador);
     else if (tab === "publicar") { if (E.estado_pub !== "publicado") return ""; ok = true; }
     else return "";
     return ok ? ' <span class="av ok" aria-label="Completo"></span>' : ' <span class="av pend" aria-label="Falta completar"></span>';
@@ -2713,15 +2727,21 @@ var qrcode = function() {
             .then(function (rs) { var mal = rs.filter(function (x) { return !x.ok; }); toast(mal.length ? msg(mal[0]) : "Entradas repartidas"); cargar(); });
         };
         $("#o-todos").textContent = "Aprobar todos (" + pend + ")"; $("#o-todos").classList.toggle("oculto", pend < 2);
-        $("#o-lista").innerHTML = L.length ? L.map(function (o) {
-          var est = o.estado === "pendiente" ? '<span class="chip esp">Por aprobar</span>' : o.estado === "aprobado" ? '<span class="chip ok">Aprobado</span>' : '<span class="chip mal">Rechazado</span>';
-          return '<div class="item" data-id="' + o.id + '"><div class="ini">' + h(ini(o.nombre)) + '</div><div class="txt"><b>' + h(o.nombre) + "</b><span>" + h(o.email || "") + " · " + o.cargados + " de " + o.cupo + "</span></div>" +
-            '<div class="acc">' + est +
-            (o.estado !== "aprobado" ? '<button class="btn chico" data-ap="aprobado" style="color:#fff">Aprobar</button>' : "") +
-            (o.estado === "pendiente" ? '<button class="btn sec chico" data-ap="rechazado">No</button>' : "") +
-            (o.estado === "aprobado" && duena ? '<button class="icono" data-cupo="' + o.cupo + '" title="Cambiar cupo" aria-label="Cambiar cupo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></button>' : "") +
-            "</div></div>";
-        }).join("") : '<div class="vacio">Todavía no se anotó nadie.</div>';
+        var tot = { cupo: 0, env: 0, pen: 0, ing: 0, disp: 0 };
+        var fila = function (o) {
+          var ap = o.estado === "aprobado", disp = Math.max(0, o.cupo - o.cargados), n = function (v, c) { return '<td class="num' + (c ? " " + c : "") + '">' + (ap ? v : "–") + "</td>"; };
+          if (ap) { tot.cupo += o.cupo; tot.env += o.enviadas || 0; tot.pen += o.sin_enviar || 0; tot.ing += o.ingresaron || 0; tot.disp += disp; }
+          var est = o.estado === "pendiente" ? '<span class="st pen">Por aprobar</span>' : o.estado === "rechazado" ? '<span class="st">Rechazado</span>' : "";
+          return '<tr class="item" data-id="' + o.id + '"><td><span class="sigla" tabindex="0" data-tip="' + h(o.nombre + (o.email ? " · " + o.email : "")) + '" aria-label="' + h(o.nombre) + '">' + h(ini(o.nombre)) + "</span></td>" +
+            (ap ? n(o.cupo) + n(o.enviadas || 0, "env") + n(o.sin_enviar || 0, "pen") + n(o.ingresaron || 0, "c-ing") + n(disp, "dis") + '<td class="ac">' : '<td colspan="6" class="ac">') + est +
+            (o.estado !== "aprobado" && duena ? '<button class="btn chico" data-ap="aprobado" style="color:#fff">Aprobar</button>' : "") +
+            (o.estado === "pendiente" && duena ? '<button class="btn sec chico" data-ap="rechazado">No</button>' : "") +
+            (o.estado === "aprobado" && duena ? '<button class="icono" data-cupo="' + o.cupo + '" title="Cambiar cupo" aria-label="Cambiar cupo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></button>' : "") + "</td></tr>";
+        };
+        var cuerpo = L.map(fila).join("");
+        $("#o-lista").innerHTML = L.length ? '<table class="tabla org"><thead><tr><th></th><th class="num">Entradas</th><th class="num">Enviadas</th><th class="num">Sin enviar</th><th class="num c-ing">Ingresaron</th><th class="num">Disponibles</th><th></th></tr></thead><tbody>' + cuerpo + "</tbody>" +
+          (aprob.length > 1 ? '<tfoot><tr><td><b>Total</b></td><td class="num">' + tot.cupo + '</td><td class="num env">' + tot.env + '</td><td class="num pen">' + tot.pen + '</td><td class="num c-ing">' + tot.ing + '</td><td class="num dis">' + tot.disp + "</td><td></td></tr></tfoot>" : "") + "</table>"
+          : '<div class="vacio">Todavía no se anotó nadie.</div>';
       });
     }
     $("#o-lista").onclick = function (e) {
@@ -2740,11 +2760,17 @@ var qrcode = function() {
   function tOpciones(E, c) {
     var cfg = E.config, cp = cfg.campos || {};
     var otrosBase = cfg.otros_organizadores !== false, otros0 = cfg.otros_organizadores === true;   // null = sin elegir: en la base vale «sí», en pantalla arranca apagado
-    function sel(k, t, fijo) {   // fila: dato + No / Opcional / Obligatorio; nombre y mail fijos en Obligatorio
-      var v = fijo ? "obligatorio" : cp[k] || "no";
+    function sel(k, t, fijo) {   // fila: dato + No / Opcional / Obligatorio; fijo = valor que no se puede cambiar
+      var v = fijo ? (fijo === true ? "obligatorio" : fijo) : cp[k] || "no";
       return '<div class="campo"><span>' + t + '</span><div class="seg" role="radiogroup" aria-label="' + t + '"' + (fijo ? "" : ' data-campo="' + k + '"') + ' data-valor="' + v + '">' +
         [["no", "No"], ["opcional", "Opcional"], ["obligatorio", "Obligatorio"]].map(function (o) {
           return '<button type="button" role="radio" data-v="' + o[0] + '" aria-checked="' + (v === o[0]) + '"' + (fijo ? " disabled" : "") + ">" + o[1] + "</button>"; }).join("") + "</div></div>";
+    }
+    var envio = cfg.envio || "whatsapp";   // sin elegir: WhatsApp por defecto
+    function camposHtml() {   // por WhatsApp: celular obligatorio y mail opcional; por mail: al revés
+      return sel("nombre", "Nombre", true) + sel("apellido", "Apellido", true) +
+        (envio === "whatsapp" ? sel("celular", "Celular", true) + sel("email", "Mail", "opcional") : sel("email", "Mail", true) + sel("celular", "Celular")) +
+        sel("dni", "DNI") + sel("responsable", "Adulto responsable");
     }
     var cierres = [[0, "El mismo día del evento"]]; [1, 2, 3, 5, 7, 10, 14, 21, 30].forEach(function (d) { cierres.push([-d, d + (d === 1 ? " día antes" : " días antes")]); });
     var total = E.cupo_total || 0;
@@ -2759,8 +2785,10 @@ var qrcode = function() {
       '<p class="reparto" id="op-rep"></p></div></section>' +
       '<section class="tarj"><h2>Cierre de listas</h2>' +
       '<select id="op-ci" aria-label="Cierre de listas">' + cierres.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cfg.cierre_dias ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></section>" +
-      '<section class="tarj"><h2>Datos de cada invitado</h2><div class="campos">' +
-      sel("nombre", "Nombre", true) + sel("email", "Mail", true) + sel("dni", "DNI") + sel("celular", "Celular") + sel("responsable", "Adulto responsable") + "</div></section>" +
+      '<section class="tarj"><h2>Envío de entradas</h2><div class="canal" id="op-envio" role="radiogroup" aria-label="Envío de entradas">' +
+        '<button type="button" role="radio" data-envio="whatsapp" aria-checked="' + (envio === "whatsapp") + '">' + ICO_WA + " WhatsApp</button>" +
+        '<button type="button" role="radio" data-envio="mail" aria-checked="' + (envio === "mail") + '">' + ICO_MAIL + " Mail</button></div></section>" +
+      '<section class="tarj"><h2>Datos de cada invitado</h2><div class="campos" id="op-campos">' + camposHtml() + "</div></section>" +
       '<button class="btn lleno" id="op-ok">Guardar</button><p class="error" id="op-err"></p>';
     var tocado = false;
     function reparto() {
@@ -2775,6 +2803,12 @@ var qrcode = function() {
     $("#op-t").addEventListener("input", function () { tocado = false; reparto(); });
     $("#op-c").addEventListener("input", function () { tocado = true; reparto(); });
     c.addEventListener("click", function (e) {
+      var en = e.target.closest("[data-envio]");
+      if (en) {   // cambia el canal: guarda lo elegido en las filas editables y vuelve a armar los datos del invitado
+        $$("[data-campo]", c).forEach(function (g) { cp[g.getAttribute("data-campo")] = g.getAttribute("data-valor"); });
+        envio = en.getAttribute("data-envio"); $$("[data-envio]", c).forEach(function (x) { x.setAttribute("aria-checked", x === en); });
+        $("#op-campos").innerHTML = camposHtml(); return;
+      }
       var b = e.target.closest(".seg button"); if (!b || b.disabled) return; var g = b.parentNode;
       g.setAttribute("data-valor", b.getAttribute("data-v")); $$("button", g).forEach(function (x) { x.setAttribute("aria-checked", x === b); });
     });
@@ -2787,7 +2821,7 @@ var qrcode = function() {
       paso1.then(function (r0) {
         if (!r0.ok) return err(r0);
         var campos = {}; $$("[data-campo]", c).forEach(function (g) { campos[g.getAttribute("data-campo")] = g.getAttribute("data-valor"); });
-        var cambios = { cierre_dias: parseInt($("#op-ci").value, 10), campos: campos };
+        var cambios = { cierre_dias: parseInt($("#op-ci").value, 10), campos: campos, envio: envio };
         if (otros) { cambios.cupo_organizador = parseInt($("#op-c").value, 10); cambios.tope_organizadores = t ? parseInt(t, 10) : null; }
         return rpc("tk_a_config_evento", { p_espectaculo: E.id, p_cambios: cambios }).then(function (r) {
           if (!r.ok) return err(r);
@@ -2814,9 +2848,10 @@ var qrcode = function() {
     var caja = function (n, t) { return '<div class="stat"><b>' + n + "</b><span>" + t + "</span></div>"; };
     var editar = function (tab) { return '<a class="edit" href="/ev/' + E.id + "/" + tab + '" data-ir>Editar</a>'; };
     var hr = E.hasta ? fechaR(E.fecha, E.hasta).split(" · ")[1] : E.fecha ? fecha(E.fecha).split(" · ")[1] : "";
-    var etiquetas = ["Nombre", "Mail"].map(function (t) { return '<span class="chipm">' + t + "</span>"; }).concat(
-      [["dni", "DNI"], ["celular", "Celular"], ["responsable", "Adulto responsable"]].filter(function (x) { return cp[x[0]] && cp[x[0]] !== "no"; })
-        .map(function (x) { return '<span class="chipm' + (cp[x[0]] === "opcional" ? " op" : "") + '">' + x[1] + (cp[x[0]] === "opcional" ? " · opcional" : "") + "</span>"; })).join("");
+    var porWa = cfg.envio === "whatsapp", cpR = Object.assign({}, cp, porWa ? { celular: "obligatorio", email: "opcional" } : { email: "obligatorio" });
+    var etiquetas = ["Nombre", "Apellido"].map(function (t) { return '<span class="chipm">' + t + "</span>"; }).concat(
+      [["celular", "Celular"], ["email", "Mail"], ["dni", "DNI"], ["responsable", "Adulto responsable"]].map(function (x) { return [x[0], x[1], cpR[x[0]]]; }).filter(function (x) { return x[2] && x[2] !== "no"; })
+        .map(function (x) { return '<span class="chipm' + (x[2] === "opcional" ? " op" : "") + '">' + x[1] + (x[2] === "opcional" ? " · opcional" : "") + "</span>"; })).join("");
     var cierre = E.cierre ? dia(E.cierre) : (cfg.cierre_dias === 0 ? "Mismo día" : -cfg.cierre_dias + " d antes");
     var libres = cfg.tope_organizadores && E.cupo_total ? Math.max(0, E.cupo_total - cfg.tope_organizadores * cfg.cupo_organizador) : null;
     c.innerHTML = '<section class="tarj"><div class="res-hero">' +
@@ -2832,6 +2867,7 @@ var qrcode = function() {
             caja(cfg.tope_organizadores || "Sin tope", "organizadores") + caja(cfg.cupo_organizador, "por organizador") + caja(cierre, "cierre de listas")) + "</div>" +
         (cfg.otros_organizadores == null ? '<div class="otros"><span class="falta">Otros organizadores: falta completar</span></div>' :
           '<div class="otros">' + (solo ? "<span>Sin otros organizadores</span>" : "<span>Organizador " + (cfg.organizador_entra !== false ? "con" : "sin") + " entrada</span>" + (libres != null ? "<span>" + libres + " sin asignar</span>" : "")) + "</div>") +
+        '<div class="fila" style="gap:8px"><span class="chico" style="font-weight:700">Envío de entradas</span>' + (cfg.envio ? '<span class="canal-res">' + (porWa ? ICO_WA + " WhatsApp" : ICO_MAIL + " Mail") + "</span>" : falta) + "</div>" +
         '<div class="fila" style="gap:8px;flex-wrap:wrap"><span class="chico" style="font-weight:700">Datos de cada invitado</span><div class="chips">' + etiquetas + "</div></div>" +
         '<a class="btn sec" href="/ev/' + E.id + '/vista" data-ir id="pu-vista">Vista previa de la entrada</a></section>' +
       '<section class="tarj"><h2>Tu paquete</h2><div class="plan"><div><div style="font-weight:800">' + ["Hasta 200 invitados", "De 201 a 400 invitados", "De 401 a 700 invitados", "Más de 700 invitados"][i] + '</div><span class="chico">Pago único por evento</span></div><b>' + pesos(PRECIOS[i][1]) + "</b></div>" +
@@ -2884,28 +2920,35 @@ var qrcode = function() {
       var campo = function (k, t, tipo, extra) { var m = cp[k] || "no"; if (m === "no") return ""; return '<label>' + t + (m === "opcional" ? ' <span class="op">(opcional)</span>' : "") + '<input data-dato="' + k + '" ' + (tipo || "") + (extra || "") + "></label>"; };
       var resp = (cp.responsable || "no") === "no" ? "" : '<label>Adulto responsable' + (cp.responsable === "opcional" ? ' <span class="op">(opcional)</span>' : "") + '<input data-dato="responsable_nombre" maxlength="80" placeholder="Nombre y apellido"></label>' +
         '<label>Teléfono del responsable<input data-dato="responsable_telefono" inputmode="tel" placeholder="11 5555-1234"></label>';
-      var ESTADO = { cargado: ["Sin enviar", "pen", 0], enviada: ["Enviada", "env", 1], ingreso: ["Ingresó", "ing", 2] };
+      var conDni = (cp.dni || "no") !== "no" || inv.some(function (i) { return i.dni; });
+      var porWa = L.envio === "whatsapp", sinEnv = porWa ? "Por enviar" : "Sin enviar";
+      var ESTADO = { cargado: [sinEnv, "pen", 0], enviada: ["Enviada", "env", 1], ingreso: ["Ingresó", "ing", 2] };
+      var agenda = !!(navigator.contacts && navigator.contacts.select);   // solo Android (Chrome)
       var cierreTxt = L.lista_cerrada ? (L.envio_cerrado ? "Evento en curso" : "Lista cerrada · envío habilitado") : "Cierre de lista: " + h(dia(L.cierre));
       var kpi = function (n, t, c) { return '<div class="kpi ' + c + '"><b>' + n + "</b><span>" + t + "</span></div>"; };
       poner(top + '<main class="cont lista-ancha">' +
-        '<div class="kpis">' + kpi(L.cupo, "entradas", "") + kpi(enviadas, "enviadas", "env") + kpi(pend, "sin enviar", "pen") + kpi(Math.max(0, L.cupo - L.usados), "disponibles", "dis") + "</div>" +
-        (!L.lista_cerrada && !lleno ? '<section class="tarj" id="ag"><div class="alta">' +
+        '<div class="kpis">' + kpi(L.cupo, "entradas", "") + kpi(enviadas, "enviadas", "env") + kpi(pend, sinEnv.toLowerCase(), "pen") + kpi(Math.max(0, L.cupo - L.usados), "disponibles", "dis") + "</div>" +
+        (!L.lista_cerrada && !lleno ? '<section class="tarj" id="ag">' + (agenda ? '<button class="agenda" id="ag-agenda" type="button">+ Elegir de mis contactos</button>' : "") + '<div class="alta">' +
           '<label>Nombre<input data-dato="nombre" maxlength="60" autocomplete="off"></label><label>Apellido<input data-dato="apellido" maxlength="60" autocomplete="off"></label>' +
-          '<label>Mail<input data-dato="email" type="email" inputmode="email" autocomplete="off"></label>' +
-          campo("dni", "DNI", 'inputmode="numeric" ', 'maxlength="12"') + campo("celular", "Celular", 'inputmode="tel" ', 'placeholder="11 5555-1234"') + resp +
+          (porWa ? campo("celular", "Celular", 'inputmode="tel" ', 'placeholder="11 5555-1234"') + campo("dni", "DNI", 'inputmode="numeric" ', 'maxlength="12"') +
+            '<label>Mail <span class="op">(opcional)</span><input data-dato="email" type="email" inputmode="email" autocomplete="off"></label>'
+          : '<label>Mail<input data-dato="email" type="email" inputmode="email" autocomplete="off"></label>' +
+            campo("dni", "DNI", 'inputmode="numeric" ', 'maxlength="12"') + campo("celular", "Celular", 'inputmode="tel" ', 'placeholder="11 5555-1234"')) + resp +
           '<button class="btn sec" id="ag-ok">Agregar</button></div><p class="error" id="ag-err"></p>' +
           '<button class="btn txt chico" id="imp-abrir" style="align-self:flex-start">Importar Excel o CSV</button>' +
-          '<div class="col oculto" id="imp"><table class="modelo"><thead><tr><th>Nombre</th><th>Apellido</th><th>Mail</th><th>DNI</th></tr></thead>' +
-          '<tbody><tr><td>Ana</td><td>Pérez</td><td>ana@mail.com</td><td>30111222</td></tr></tbody></table>' +
+          '<div class="col oculto" id="imp"><table class="modelo"><thead><tr><th>Nombre</th><th>Apellido</th>' + (porWa ? "<th>Celular</th>" : "") + "<th>Mail</th><th>DNI</th></tr></thead>" +
+          "<tbody><tr><td>Ana</td><td>Pérez</td>" + (porWa ? "<td>11 5555-1234</td>" : "") + "<td>ana@mail.com</td><td>30111222</td></tr></tbody></table>" +
           '<div class="fila" style="gap:10px;flex-wrap:wrap"><label class="btn sec chico" style="flex-direction:row">Elegir archivo<input type="file" id="imp-f" accept=".csv,.xlsx,.xls,text/csv" class="oculto"></label>' +
-          '<a class="chico" id="imp-modelo" download="invitados.csv" href="data:text/csv;charset=utf-8,%EF%BB%BFNombre%3BApellido%3BMail%3BDNI%0AAna%3BP%C3%A9rez%3Bana%40mail.com%3B30111222%0A">Descargar modelo</a></div>' +
+          '<a class="chico" id="imp-modelo" download="invitados.csv" href="data:text/csv;charset=utf-8,' + (porWa ? "%EF%BB%BFNombre%3BApellido%3BCelular%3BMail%3BDNI%0AAna%3BP%C3%A9rez%3B11%205555-1234%3Bana%40mail.com%3B30111222%0A" : "%EF%BB%BFNombre%3BApellido%3BMail%3BDNI%0AAna%3BP%C3%A9rez%3Bana%40mail.com%3B30111222%0A") + '">Descargar modelo</a></div>' +
           '<div id="imp-res"></div></div></section>' : "") +
         '<section class="tarj"><div class="fila ent"><h2>Invitados</h2><div class="fila" style="gap:6px"><input class="buscar" id="ml-q" type="search" placeholder="Buscar" aria-label="Buscar por nombre, DNI o mail">' +
         '<button class="icono" id="ml-bajar" title="Descargar lista" aria-label="Descargar lista"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button></div></div>' +
-        '<div class="filtros" id="ml-f" role="radiogroup" aria-label="Estado">' + [["", "Todos", inv.length], ["cargado", "Sin enviar", pend], ["enviada", "Enviadas", inv.filter(function (i) { return i.estado === "enviada"; }).length], ["ingreso", "Ingresaron", inv.filter(function (i) { return i.estado === "ingreso"; }).length]]
+        '<div class="filtros" id="ml-f" role="radiogroup" aria-label="Estado">' + [["", "Todos", inv.length], ["cargado", sinEnv, pend], ["enviada", "Enviadas", inv.filter(function (i) { return i.estado === "enviada"; }).length], ["ingreso", "Ingresaron", inv.filter(function (i) { return i.estado === "ingreso"; }).length]]
           .map(function (o) { return '<button type="button" role="radio" data-f="' + o[0] + '" aria-checked="' + (o[0] === "") + '">' + o[1] + " <span>" + o[2] + "</span></button>"; }).join("") + "</div>" +
         '<div id="ml"></div></section>' +
-        (pend && !L.envio_cerrado ? '<button class="btn lleno" id="env">Enviar ' + (pend === 1 ? "1 entrada" : pend + " entradas") + "</button>" : "") +
+        (pend && !L.envio_cerrado ? (porWa ? '<button class="btn lleno wa" id="env-wa">' + ICO_WA.replace("#1FA855", "#fff") + " Enviar por WhatsApp (" + pend + ")</button>"
+          : '<button class="btn lleno" id="env">Enviar ' + (pend === 1 ? "1 entrada" : pend + " entradas") + "</button>") : "") +
+        '<div class="barra-wa oculto" id="wa-barra"><div><b>Enviando por WhatsApp</b><span id="wa-prox"></span></div><div class="fila" style="gap:6px"><button class="btn txt" id="wa-fin" style="color:#D8CCE2">Terminar</button><button class="btn wa" id="wa-sig">Siguiente</button></div></div>' +
         '<p class="chico" style="text-align:center">' + cierreTxt + "</p></main>");
       // ---- lista: buscar y ordenar ----
       inv.forEach(function (x, k) { x._k = k; });
@@ -2915,6 +2958,7 @@ var qrcode = function() {
       var claves = {
         nombre: function (x) { return (x.apellido || x.nombre || "").toLocaleLowerCase("es") + " " + (x.pila || "").toLocaleLowerCase("es"); },
         dni: function (x) { return x.dni ? ("000000000000" + x.dni).slice(-12) : "~"; },
+        cel: function (x) { return x.celular || "~"; },
         mail: function (x) { return String(x.email || "").toLowerCase(); },
         estado: function (x) { return (ESTADO[x.estado] || [0, 0, 9])[2]; },
         carga: function (x) { return x._k; }
@@ -2923,8 +2967,9 @@ var qrcode = function() {
         var acc = "";
         if (i.propia && i.estado !== "cargado") acc += '<button class="btn sec chico" data-ver>Ver</button>';
         else if (i.estado !== "cargado") acc += '<button class="icono" data-wa title="Mandar por WhatsApp" aria-label="Mandar por WhatsApp"><svg width="20" height="20" viewBox="0 0 24 24" fill="#1FA855"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.7-1.2 2.2 2.2 0 0 0 .2-1.2c-.1-.1-.3-.2-.5-.3z"/></svg></button>';
-        if (i.estado === "cargado" && !i.propia && !L.envio_cerrado) acc += '<button class="icono" data-enviar title="Enviar entrada" aria-label="Enviar entrada"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3L10 14"/><path d="M21 3l-7 18-4-7-7-4 18-7z"/></svg></button>';
-        if (i.estado === "enviada" && !i.propia) acc += '<button class="icono" data-mail title="Reenviar mail" aria-label="Reenviar mail"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></button>';
+        if (porWa && i.estado === "cargado" && !i.propia && !L.envio_cerrado) acc += '<button class="btn-wa" data-wa-enviar title="Enviar por WhatsApp" aria-label="Enviar por WhatsApp">' + ICO_WA.replace("#1FA855", "#fff") + "</button>";
+        else if (i.estado === "cargado" && !i.propia && !L.envio_cerrado) acc += '<button class="icono" data-enviar title="Enviar entrada" aria-label="Enviar entrada"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3L10 14"/><path d="M21 3l-7 18-4-7-7-4 18-7z"/></svg></button>';
+        if (i.estado === "enviada" && !i.propia && (!porWa || i.email)) acc += '<button class="icono" data-mail title="Reenviar mail" aria-label="Reenviar mail"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></button>';
         if (!i.propia && i.estado !== "ingreso" && !L.lista_cerrada) acc += '<button class="icono" data-quitar title="Quitar" aria-label="Quitar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
         return acc;
       }
@@ -2937,17 +2982,17 @@ var qrcode = function() {
           return (nom(x) + " " + x.nombre + " " + (x.email || "")).toLocaleLowerCase("es").indexOf(q) >= 0 || (qd && String(x.dni || "").indexOf(qd) >= 0);
         }).sort(function (a, b) { var x = f(a), y = f(b), c = typeof x === "string" ? x.localeCompare(y, "es", { sensitivity: "base" }) : x - y; return (c || a._k - b._k) * orden.dir; });
         var th = function (k, t) { return '<th data-ord="' + k + '" class="' + (orden.k === k ? "act" : "") + '">' + t + (orden.k === k ? '<span class="fl">' + (orden.dir > 0 ? "▲" : "▼") + "</span>" : "") + "</th>"; };
-        var est = function (i) { var e = ESTADO[i.estado]; return i.propia ? '<span class="st">Tu entrada</span>' : e ? '<span class="st ' + e[1] + '">' + e[0] + "</span>" : ""; };
+        var est = function (i) { var e = ESTADO[i.estado]; return i.propia ? '<span class="st">Tu entrada</span>' : e ? '<span class="st ' + e[1] + '">' + (porWa && i.estado !== "cargado" ? ICO_WA : "") + e[0] + "</span>" : ""; };
         var attrs = function (i) { return ' class="item" data-id="' + i.id + '" data-nom="' + h(i.nombre) + '" data-pila="' + h(pila(i)) + '"'; };
         $("#ml").innerHTML = !vis.length ? '<div class="vacio">' + (q || filtro ? "Sin resultados" : "Sin invitados") + "</div>" :
-          '<table class="tabla"><thead><tr>' + th("nombre", "Nombre") + th("dni", "DNI").replace("<th ", '<th data-c="dni" ') + th("mail", "Mail").replace("<th ", '<th data-c="mail" ') + th("estado", "Estado") + "<th></th></tr></thead><tbody>" +
-          vis.map(function (i) { return "<tr" + attrs(i) + "><td><b>" + h(nom(i)) + '</b><span class="sub-cel">' + h(i.dni ? "DNI " + i.dni : i.email || "") + "</span></td><td class=\"c-dni\">" + h(i.dni || "") + '</td><td class="ml-mail">' + h(i.propia ? "" : i.email || "") + "</td><td>" + est(i) + '</td><td class="ac">' + acciones(i) + "</td></tr>"; }).join("") + "</tbody></table>";
+          '<table class="tabla"><thead><tr>' + th("nombre", "Nombre") + (porWa ? th("cel", "Celular").replace("<th ", '<th data-c="cel" ') : "") + (conDni ? th("dni", "DNI").replace("<th ", '<th data-c="dni" ') : "") + th("mail", "Mail").replace("<th ", '<th data-c="mail" ') + th("estado", "Estado") + "<th></th></tr></thead><tbody>" +
+          vis.map(function (i) { return "<tr" + attrs(i) + "><td><b>" + h(nom(i)) + '</b><span class="sub-cel">' + h(porWa && i.celular ? celLindo(i.celular) : i.dni ? "DNI " + i.dni : i.email || "") + "</span></td>" + (porWa ? '<td class="c-dni">' + h(celLindo(i.celular)) + "</td>" : "") + (conDni ? '<td class="c-dni">' + h(i.dni || "") + "</td>" : "") + '<td class="ml-mail">' + h(i.propia ? "" : i.email || "") + "</td><td>" + est(i) + '</td><td class="ac">' + acciones(i) + "</td></tr>"; }).join("") + "</tbody></table>";
       }
       $("#ml-q").addEventListener("input", pintarLista);
       $("#ml-bajar").onclick = function () {   // CSV para Excel (punto y coma, con BOM)
         var c = function (v) { v = String(v == null ? "" : v); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-        var filas = [["Nombre", "Apellido", "Mail", "DNI", "Estado"]].concat(inv.slice().sort(function (a, b) { return claves.nombre(a).localeCompare(claves.nombre(b), "es", { sensitivity: "base" }); }).map(function (i) {
-          return [i.apellido ? i.pila || "" : i.nombre, i.apellido || "", i.propia ? "" : i.email || "", i.dni || "", i.propia ? "Tu entrada" : (ESTADO[i.estado] || [""])[0]]; }));
+        var filas = [["Nombre", "Apellido", "Celular", "Mail", "DNI", "Estado"]].concat(inv.slice().sort(function (a, b) { return claves.nombre(a).localeCompare(claves.nombre(b), "es", { sensitivity: "base" }); }).map(function (i) {
+          return [i.apellido ? i.pila || "" : i.nombre, i.apellido || "", i.celular || "", i.propia ? "" : i.email || "", i.dni || "", i.propia ? "Tu entrada" : (ESTADO[i.estado] || [""])[0]]; }));
         var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\uFEFF" + filas.map(function (f) { return f.map(c).join(";"); }).join("\r\n")], { type: "text/csv;charset=utf-8" }));
         a.download = "invitados - " + String(E.titulo || "evento").replace(/[^\w\sáéíóúñÁÉÍÓÚÑ-]/g, "").trim() + ".csv"; document.body.appendChild(a); a.click(); a.remove();
       };
@@ -2956,6 +3001,7 @@ var qrcode = function() {
       pintarLista();
       if ($("#ag-ok")) $("#ag-ok").onclick = function () {
         var d = {}; $$("[data-dato]", $("#ag")).forEach(function (x) { d[x.getAttribute("data-dato")] = x.value.trim(); });
+        if (d.celular) { var nc = normCel(d.celular); if (!nc) return ($("#ag-err").textContent = "Revisá el celular (ej.: 11 5555-1234)"); d.celular = nc; }
         var b = this; b.disabled = true;
         rpc("tk_a_invitado_agregar", { p_espectaculo: ev, p_datos: d }).then(function (r) {
           b.disabled = false;
@@ -2964,7 +3010,8 @@ var qrcode = function() {
           if (r.error === "ya_invitado") {   // decir qué dato está repetido y con quién (si está en esta lista)
             var dni = String(d.dni || "").replace(/\D/g, ""), mail = String(d.email || "").toLowerCase();
             var x = inv.filter(function (i) { return dni && i.dni === dni; })[0], y = inv.filter(function (i) { return mail && String(i.email || "").toLowerCase() === mail; })[0];
-            t = x ? "DNI ya cargado: " + x.nombre : y ? "Mail ya cargado: " + y.nombre : "Mail o DNI ya cargado en este evento";
+            var cel = d.celular || "", z = inv.filter(function (i) { return cel && normCel(i.celular) === cel; })[0];
+            t = x ? "DNI ya cargado: " + x.nombre : y ? "Mail ya cargado: " + y.nombre : z ? "Celular ya cargado: " + z.nombre : "Mail, celular o DNI ya cargado en este evento";
           }
           $("#ag-err").textContent = t;
         });
@@ -2990,11 +3037,49 @@ var qrcode = function() {
                 return;
               }
               var x = r.filas[k++]; b.textContent = "Cargando " + k + " de " + r.filas.length + "…";
+              if (x.datos.celular) { var nc = normCel(x.datos.celular); if (!nc) { errs.push([x.fila, "Revisá el celular"]); return sig(); } x.datos.celular = nc; }
               rpc("tk_a_invitado_agregar", { p_espectaculo: ev, p_datos: x.datos }).then(function (res) { if (res.ok) ok++; else errs.push([x.fila, msg(res)]); sig(); });
             })();
           };
         }).catch(function () { $("#imp-res").innerHTML = '<p class="error">No se pudo leer el archivo</p>'; });
       };
+      // ---- WhatsApp: elegir de la agenda, enviar de a uno y varios seguidos ----
+      if ($("#ag-agenda")) $("#ag-agenda").onclick = function () {
+        navigator.contacts.select(["name", "tel", "email"], { multiple: false }).then(function (cs) {
+          var k = cs && cs[0]; if (!k) return;
+          var n = String((k.name || [])[0] || "").trim().split(/\s+/), set = function (d, v) { var x = $('[data-dato="' + d + '"]', $("#ag")); if (x && v) x.value = v; };
+          set("nombre", n.length > 1 ? n.slice(0, -1).join(" ") : n[0]); set("apellido", n.length > 1 ? n[n.length - 1] : "");
+          set("celular", (k.tel || [])[0]); set("email", (k.email || [])[0]);
+        }).catch(function () {});
+      };
+      function enviarWa(id, w) {   // w: ventana abierta en el toque (si no, el navegador la bloquea)
+        return rpc("tk_a_invitado_enviar", { p_espectaculo: ev, p_ids: [id] }).then(function (r) {
+          if (!r.ok) { if (w) w.close(); toast(msg(r)); return false; }
+          return rpc("tk_a_link_invitado", { p_espectaculo: ev, p_compra: id }).then(function (k) {
+            if (!k.ok) { if (w) w.close(); toast(msg(k)); return false; }
+            var u = waUrl(k.celular, "Hola " + (k.pila || String(k.nombre).split(" ")[0]) + ", acá está tu entrada para " + pub(E) + ": " + APP + "/e/" + k.link);
+            if (w) w.location.href = u; else location.href = u;
+            var x = inv.filter(function (i) { return i.id === id; })[0];
+            if (x) { x.estado = "enviada"; if (x.email) funcion("tk-a-mail", { evento: ev, ids: [id] }); }   // mail de respaldo
+            return true;
+          });
+        });
+      }
+      var cola = [], enCola = 0;
+      function proxWa() {
+        var x = inv.filter(function (i) { return i.id === cola[enCola]; })[0];
+        if (!x) { $("#wa-barra").classList.add("oculto"); return vMiLista(ev); }
+        $("#wa-prox").textContent = (enCola + 1) + " de " + cola.length + " · " + nom(x);
+      }
+      if ($("#env-wa")) $("#env-wa").onclick = function () {
+        cola = inv.filter(function (i) { return i.estado === "cargado" && !i.propia; }).sort(function (a, b) { return claves.nombre(a).localeCompare(claves.nombre(b), "es", { sensitivity: "base" }); }).map(function (i) { return i.id; });
+        enCola = 0; this.classList.add("oculto"); $("#wa-barra").classList.remove("oculto"); proxWa();
+      };
+      if ($("#wa-sig")) $("#wa-sig").onclick = function () {
+        var id = cola[enCola]; if (!id) return; var w = window.open("", "_blank");
+        enviarWa(id, w).then(function () { enCola++; pintarLista(); proxWa(); });
+      };
+      if ($("#wa-fin")) $("#wa-fin").onclick = function () { vMiLista(ev); };
       if ($("#env")) $("#env").onclick = function () {
         var b = this; b.disabled = true; b.textContent = "Enviando…";
         rpc("tk_a_invitado_enviar", { p_espectaculo: ev, p_ids: null }).then(function (r) {
@@ -3008,10 +3093,14 @@ var qrcode = function() {
       $("#ml").onclick = function (e) {
         var it = e.target.closest(".item"); if (!it) return; var id = it.getAttribute("data-id");
         if (e.target.closest("[data-quitar]")) {
-          if (!confirm("¿Quitar a " + it.getAttribute("data-nom") + "? Si ya tenía la entrada, deja de valer.")) return;
-          rpc("tk_a_invitado_quitar", { p_espectaculo: ev, p_compra: id }).then(function (r) { if (!r.ok) toast(msg(r)); else toast("Quitado"); vMiLista(ev); });
+          var yaEnviada = !!it.querySelector(".st.env");
+          if (!confirm("¿Quitar a " + it.getAttribute("data-nom") + "?" + (yaEnviada ? " Le llega un mail avisando que la entrada ya no es válida." : ""))) return;
+          var quitar = function (aviso) { rpc("tk_a_invitado_quitar", { p_espectaculo: ev, p_compra: id }).then(function (r) { if (!r.ok) toast(msg(r)); else toast(aviso ? "Quitado · aviso enviado" : "Quitado"); vMiLista(ev); }); };
+          if (!yaEnviada) quitar(false);
+          else funcion("tk-a-mail", { evento: ev, ids: [id], anulada: true }).then(function (m) { quitar(m.ok && m.enviados > 0); }, function () { quitar(false); });
         }
         if (e.target.closest("[data-ver]")) rpc("tk_a_link_invitado", { p_espectaculo: ev, p_compra: id }).then(function (r) { if (!r.ok) return toast(msg(r)); ir("/e/" + r.link); });
+        if (e.target.closest("[data-wa-enviar]")) { var w0 = window.open("", "_blank"); enviarWa(id, w0).then(function (ok) { if (ok) vMiLista(ev); }); }
         if (e.target.closest("[data-enviar]")) {
           var bt = e.target.closest("[data-enviar]"); bt.disabled = true;
           rpc("tk_a_invitado_enviar", { p_espectaculo: ev, p_ids: [id] }).then(function (r) {
@@ -3061,13 +3150,13 @@ var qrcode = function() {
     filas = filas.filter(function (f) { return f.some(function (x) { return String(x || "").trim(); }); });
     if (!filas.length) return { filas: [] };
     var cab = filas[0].map(norm), idx = function (nombres) { for (var k = 0; k < cab.length; k++) if (nombres.indexOf(cab[k]) >= 0) return k; return -1; };
-    var col = { nombre: idx(["nombre", "nombres"]), apellido: idx(["apellido", "apellidos"]), email: idx(["mail", "email", "e-mail", "correo", "correo electronico"]), dni: idx(["dni", "documento", "nro de documento"]) };
+    var col = { nombre: idx(["nombre", "nombres"]), apellido: idx(["apellido", "apellidos"]), email: idx(["mail", "email", "e-mail", "correo", "correo electronico"]), dni: idx(["dni", "documento", "nro de documento"]), celular: idx(["celular", "cel", "telefono", "tel", "whatsapp", "movil"]) };
     var conCab = col.nombre >= 0 || col.email >= 0;
     if (!conCab) col = { nombre: 0, apellido: 1, email: 2, dni: 3 };
-    else if (col.nombre < 0 || col.apellido < 0 || col.email < 0) return { error: "Columnas: Nombre, Apellido, Mail, DNI" };
+    else if (col.nombre < 0 || col.apellido < 0 || (col.email < 0 && col.celular < 0)) return { error: "Columnas: Nombre, Apellido, Celular o Mail, DNI" };
     return { filas: filas.slice(conCab ? 1 : 0).map(function (f, k) {
       var v = function (c) { return c >= 0 ? String(f[c] || "").trim() : ""; };
-      var d = { nombre: v(col.nombre), apellido: v(col.apellido), email: v(col.email) }; if (col.dni >= 0 && v(col.dni)) d.dni = v(col.dni);
+      var d = { nombre: v(col.nombre), apellido: v(col.apellido), email: v(col.email) }; if (col.dni >= 0 && v(col.dni)) d.dni = v(col.dni); if (col.celular >= 0 && v(col.celular)) d.celular = v(col.celular);
       return { fila: k + (conCab ? 2 : 1), datos: d };
     }) };
   }
@@ -3080,7 +3169,12 @@ var qrcode = function() {
     var t = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Taqui//ES", "BEGIN:VEVENT", "UID:" + link + "@taqui", "DTSTAMP:" + f(new Date()), "DTSTART:" + f(d), "DTEND:" + f(E.hasta ? new Date(E.hasta) : new Date(d.getTime() + 5 * 3600e3)),
       "SUMMARY:" + String(pub(E)).replace(/[,;\n]/g, " "), "LOCATION:" + [E.lugar && E.lugar.nombre, E.lugar && E.lugar.direccion].filter(Boolean).join(" - ").replace(/[,;\n]/g, " "),
       "DESCRIPTION:Tu entrada: " + APP + "/e/" + link, "END:VEVENT", "END:VCALENDAR"].join("\r\n");
-    var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([t], { type: "text/calendar" })); a.download = "evento.ics"; document.body.appendChild(a); a.click(); a.remove();
+    // iPhone / iPad: el .ics abre directo el Calendario. Resto (Android, compu): Google Calendar, que funciona también desde el navegador de WhatsApp o Gmail
+    if (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) { location.href = "data:text/calendar;charset=utf-8," + encodeURIComponent(t); return; }
+    var fin = E.hasta ? new Date(E.hasta) : new Date(d.getTime() + 5 * 3600e3);
+    var g = "https://calendar.google.com/calendar/render?action=TEMPLATE&text=" + encodeURIComponent(pub(E)) + "&dates=" + f(d) + "/" + f(fin) +
+      "&location=" + encodeURIComponent([E.lugar && E.lugar.nombre, E.lugar && E.lugar.direccion].filter(Boolean).join(", ")) + "&details=" + encodeURIComponent("Tu entrada: " + APP + "/e/" + link);
+    var a = document.createElement("a"); a.href = g; a.target = "_blank"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove();
   }
   function pub(e) { return (e && e.titulo) || ""; }   // nombre del evento: lo ven invitados y organizadores (mail, WhatsApp, entrada)
   function logoTaqui() { return '<img class="logo-tq" src="' + (CFG.logo_blanco || "") + '" alt="Taqui" width="53" height="24">'; }
@@ -3115,15 +3209,15 @@ var qrcode = function() {
       if (en.ingreso_at) principal = '<div class="estado" style="background:#E6F4EC"><div class="ic" style="background:#1F8A4C">✓</div><div class="col" style="gap:4px"><b>Ya ingresaste</b><span class="chico">' + h(fecha(en.ingreso_at)) + ". ¡Que lo disfrutes!</span></div></div>";
       else if (R.terminado) principal = '<div class="estado" style="background:#EEE8F2"><div class="ic" style="background:#6B5A77">i</div><div class="col" style="gap:4px"><b>El evento ya terminó</b><span class="chico">Gracias por venir.</span></div></div>';
       else principal = '<div class="qr"><div class="cod" id="qr" aria-label="Código QR de tu entrada"></div><b style="font-family:Fredoka,Nunito,sans-serif;font-size:20px">' + h(R.invitado.nombre) + '</b>' +
-        '<div class="bar"><div id="qr-b" style="width:100%"></div></div><span class="chico" id="qr-t">El código cambia cada 20 s · una captura no sirve</span></div>' +
-        '<p class="chico" style="text-align:center">En la puerta mostrá esta pantalla. Si no escanea, subí el brillo.</p>';
+        '<div class="bar"><div id="qr-b" style="width:100%"></div></div><span class="chico" id="qr-t"></span></div>' +
+        '<p class="chico" style="text-align:center">En la puerta mostrá el QR</p>';
       var barraVista = vista ? '<div class="vista-barra"><a href="/ev/' + vista + '/publicar" data-ir>‹ Volver</a><b>Vista previa de la entrada</b></div>' : "";
       poner(barraVista + top + '<main class="cont ang"><span style="font-size:16px">Hola <b>' + h(String(R.invitado.nombre).split(" ")[0]) + "</b>, esta es tu entrada.</span>" + principal +
         '<div class="col" style="gap:8px;font-size:14px">' + (dir ? '<div class="fila"><span class="chico" style="width:84px">Dónde</span><b>' + h(dir) + "</b></div>" : "") +
         (E.dress_code ? '<div class="fila"><span class="chico" style="width:84px">Dress code</span><b>' + h(E.dress_code) + "</b></div>" : "") + "</div>" +
         '<div class="fila">' + (dir ? '<a class="btn sec" style="flex:1" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(dir) + '">Cómo llegar</a>' : "") +
         '<button class="btn sec" style="flex:1" id="cal">Agendar</button></div></main>' + pieTaqui());
-      $("#cal").onclick = function () { if (!vista) ics(E, link); };
+      $("#cal").onclick = function () { ics(E, link || "vista-previa"); };
       if (!$("#qr")) return;
       var clave = null, ultima = -1, seg = (R.qr && R.qr.segundos) || 20, pref = (R.qr && R.qr.prefijo) || "TQ";
       var sub = window.crypto && crypto.subtle;
@@ -3132,7 +3226,7 @@ var qrcode = function() {
       function tic() {
         var ms = Date.now() + off, w = Math.floor(ms / 1000 / seg), resto = seg - (ms / 1000) % seg;
         $("#qr-b").style.width = Math.round(resto * 100 / seg) + "%";
-        $("#qr-t").textContent = "El código cambia en " + Math.ceil(resto) + " s · una captura no sirve";
+        $("#qr-t").textContent = "El código cambia en " + Math.ceil(resto) + " s";
         if (w === ultima || !clave) return; ultima = w;
         sub.sign("HMAC", clave, new TextEncoder().encode(en.id + "." + w)).then(function (s) {
           var q = qrcode(0, "M"); q.addData(pref + "." + en.id + "." + w + "." + hex(s).slice(0, 16)); q.make();
