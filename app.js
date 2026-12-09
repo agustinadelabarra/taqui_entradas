@@ -2317,12 +2317,19 @@ var qrcode = function() {
   function toast(t) { var e = $("#toast"); e.textContent = t; e.classList.add("ver"); clearTimeout(toast.t); toast.t = setTimeout(function () { e.classList.remove("ver"); }, 2600); }
   function ini(n) { return String(n || "?").trim().split(/\s+/).map(function (p) { return p[0]; }).join("").slice(0, 2).toUpperCase(); }
   var DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+  var DIAS_L = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"], MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
   function partes(iso) {
     var d = new Date(iso), f = new Intl.DateTimeFormat("es-AR", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false, weekday: "short" });
     var o = {}; f.formatToParts(d).forEach(function (p) { o[p.type] = p.value; }); return o;
   }
   function fecha(iso) { if (!iso) return ""; var p = partes(iso); var dw = new Date(iso); var w = DIAS[new Date(dw.getTime() - 3 * 3600e3).getUTCDay()];
     return w.charAt(0).toUpperCase() + w.slice(1) + " " + (+p.day) + "/" + (+p.month) + " · " + (+p.hour) + (p.minute !== "00" ? ":" + p.minute : "") + " h"; }
+  function fechaR(iso, hasta) {   // «Sáb 20/3 · 21 a 2 h» cuando hay hora de fin
+    if (!hasta) return fecha(iso); var p = partes(hasta);
+    return fecha(iso).replace(/ h$/, " a " + (+p.hour === 24 ? 0 : +p.hour) + (p.minute !== "00" ? ":" + p.minute : "") + " h"); }
+  function fechaLarga(iso) {   // «Sábado 20 de marzo»
+    if (!iso) return ""; var p = partes(iso), w = DIAS_L[new Date(new Date(iso).getTime() - 3 * 3600e3).getUTCDay()];
+    return w.charAt(0).toUpperCase() + w.slice(1) + " " + (+p.day) + " de " + MESES[+p.month - 1]; }
   function dia(iso) { if (!iso) return ""; var p = partes(iso); return (+p.day) + "/" + (+p.month); }
   function aLocal(iso) { if (!iso) return { f: "", h: "" }; var p = partes(iso); return { f: p.year + "-" + p.month + "-" + p.day, h: (p.hour === "24" ? "00" : p.hour) + ":" + p.minute }; }
   function deLocal(f, hh) { return f && hh ? f + "T" + hh + ":00-03:00" : null; }   // Argentina, sin horario de verano
@@ -2341,7 +2348,7 @@ var qrcode = function() {
     celular_invalido: "Revisá el celular.", telefono_responsable_invalido: "Revisá el teléfono del responsable.", nombre_responsable_invalido: "Revisá el nombre del responsable.",
     es_la_propia: "Tu propia entrada no se puede quitar.", ya_ingreso: "Ya ingresó al evento: no se puede quitar.", no_publicado: "El evento todavía no está publicado.",
     completo: "Ya no hay lugar para más organizadores.", no_existe: "Este link no existe.", falta_pago: "Falta el pago para publicar.", cupo_invalido: "Revisá el cupo total.",
-    cupo_menor_que_ocupado: "El cupo no puede ser menor que los lugares ya usados.", lugar_invalido: "Falta el nombre del lugar.", fecha_invalida: "Revisá la fecha.",
+    cupo_menor_que_ocupado: "El cupo no puede ser menor que los lugares ya usados.", hasta_invalido: "Revisá la hora de fin.", lugar_invalido: "Falta el nombre del lugar.", fecha_invalida: "Revisá la fecha.",
     cierre_invalido: "Revisá el cierre de listas.", valor_invalido: "Revisá los valores.", imagen_invalida: "No se pudo usar esa imagen.", campos_invalidos: "Revisá los datos a pedir.",
     pin_invalido: "El PIN tiene que tener de 4 a 6 números.", resend: "No se pudieron mandar los mails. Probá de nuevo en un rato.", falta_configuracion: "El envío de mails todavía no está configurado."
   };
@@ -2416,6 +2423,7 @@ var qrcode = function() {
     if (!S) return vLogin();
     if (p[0] === "nueva") return vNuevaProductora();
     if (p[0] === "p" && p[1]) return p[2] === "config" ? vConfigProductora(p[1]) : vProductora(p[1]);
+    if (p[0] === "ev" && p[1] && p[2] === "vista") return vVistaPrevia(p[1]);
     if (p[0] === "ev" && p[1]) return vEvento(p[1], p[2] || "datos");
     if (p[0] === "o" && p[1]) return vMiLista(p[1]);
     return vInicio();
@@ -2424,7 +2432,7 @@ var qrcode = function() {
     return '<header class="cab"><div class="cont">' + contenido + "</div>" + (extra || "") + "</header>";
   }
   function barraUsuario(volver) {
-    return '<div class="fila ent"><span class="marca">' + (volver ? '<a href="' + h(volver[0]) + '" data-ir>‹ ' + h(volver[1]) + "</a>" : "Taqui") + '</span>' +
+    return '<div class="fila ent"><span class="marca">' + (volver ? '<a href="' + h(volver[0]) + '" data-ir>‹ ' + h(volver[1]) + "</a>" : logoTaqui()) + '</span>' +
       (S ? '<button class="btn txt" style="color:#D8CCE2" data-salir>Salir</button>' : "") + "</div>";
   }
   raiz.addEventListener("click", function (e) { if (e.target.closest("[data-salir]")) salir(); });
@@ -2442,7 +2450,7 @@ var qrcode = function() {
       '<div class="sep">o con tu mail</div>' +
       '<div class="col" id="lg-1"><label>Mail<input type="email" id="lg-mail" autocomplete="email" inputmode="email" placeholder="nombre@mail.com"></label>' +
       '<button class="btn osc lleno" id="lg-env">Enviar código</button></div>' +
-      '<div class="col oculto" id="lg-2"><p class="chico" id="lg-dice"></p><label>Código de 6 números<input id="lg-cod" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="······"></label>' +
+      '<div class="col oculto" id="lg-2"><p class="chico" id="lg-dice"></p><label>Código<input id="lg-cod" inputmode="numeric" autocomplete="one-time-code" maxlength="8"></label>' +
       '<button class="btn osc lleno" id="lg-ok">Entrar</button><button class="btn txt" id="lg-otro">Usar otro mail</button>' +
       '</div>' +
       '<p class="error" id="lg-err"></p></div>';
@@ -2463,7 +2471,7 @@ var qrcode = function() {
     };
     $("#lg-ok").onclick = function () {
       var c = $("#lg-cod").value.replace(/\D/g, ""); $("#lg-err").textContent = "";
-      if (c.length !== 6) { $("#lg-err").textContent = "El código tiene 6 números."; return; }
+      if (c.length < 6 || c.length > 8) { $("#lg-err").textContent = "Código incompleto"; return; }
       this.disabled = true; var b = this;
       auth("verify", { type: "email", email: mail, token: c }).then(function (j) {
         b.disabled = false;
@@ -2585,7 +2593,7 @@ var qrcode = function() {
       var s = E.seguimiento;
       poner(cab(barraUsuario(["/p/" + E.productora.id, E.productora.nombre]) +
         '<div class="fila" style="gap:14px;align-items:flex-start">' + (E.imagen_url ? '<img class="flyer" src="' + h(E.imagen_url) + '" alt="">' : "") +
-        '<div class="col" style="gap:4px"><h1>' + h(E.titulo) + '</h1><span class="sub">' + (E.fecha ? h(fecha(E.fecha)) + (E.lugar ? " · " + h(E.lugar.nombre) : "") : "Sin fecha") + "</span><span>" + (ESTADO_PUB[E.estado_pub] || "") + "</span></div></div>" +
+        '<div class="col" style="gap:4px"><h1>' + h(E.titulo) + '</h1><span class="sub">' + (E.fecha ? h(fechaR(E.fecha, E.hasta)) + (E.lugar ? " · " + h(E.lugar.nombre) : "") : "Sin fecha") + "</span><span>" + (ESTADO_PUB[E.estado_pub] || "") + "</span></div></div>" +
         '<div class="nums">' + (solo ? "" : "<div><b>" + s.organizadores + "</b><span>organizadores</span></div><div><b>" + s.pendientes + "</b><span>por aprobar</span></div>") + "<div><b>" + (s.cargados + s.enviados) + (E.cupo_total ? '<small style="font-size:14px;color:#B3A6BC"> / ' + E.cupo_total + "</small>" : "") + "</b><span>invitados</span></div><div><b>" + s.enviados + "</b><span>entradas enviadas</span></div><div><b>" + s.ingresos + "</b><span>ingresaron</span></div></div>" +
         '<nav class="tabs">' + tabs.map(function (t) { return '<a href="' + (t[2] || "/ev/" + id + "/" + t[0]) + '" data-ir class="' + (t[0] === tab ? "act" : "") + '">' + t[1] + avance(E, t[0]) + "</a>"; }).join("") + "</nav>") +
         '<main class="cont" id="ev-cuerpo"></main>');
@@ -2612,7 +2620,8 @@ var qrcode = function() {
       '<label class="btn sec chico" style="flex-direction:row">Elegir imagen<input type="file" id="d-img" accept="image/png,image/jpeg,image/webp" class="oculto"></label>' +
       '<button class="btn txt' + (E.imagen_url ? "" : " oculto") + '" id="d-img-x">Quitar</button></div></div></section>' +
       '<section class="tarj"><h2>Fecha, lugar y cantidad de invitados</h2>' +
-      '<div class="dos"><label>Día<input type="date" id="d-f" value="' + l.f + '"></label><label>Hora<input type="time" id="d-h" value="' + l.h + '"></label></div>' +
+      '<label>Día<input type="date" id="d-f" value="' + l.f + '"></label>' +
+      '<div class="dos"><label>Desde<input type="time" id="d-h" value="' + l.h + '"></label><label>Hasta <span class="op">(opcional)</span><input type="time" id="d-h2" value="' + aLocal(E.hasta).h + '"></label></div>' +
       '<label>Lugar<input id="d-ln" maxlength="120" value="' + h(E.lugar ? E.lugar.nombre : "") + '" placeholder="Ej.: Salón Los Aromos"></label>' +
       '<label>Dirección<input id="d-ld" maxlength="200" value="' + h(E.lugar ? E.lugar.direccion || "" : "") + '" placeholder="Calle, número, localidad"></label>' +
       '<label>Cantidad total de invitados<input type="number" id="d-c" min="1" max="5000" value="' + (E.cupo_total || "") + '" placeholder="Ej.: 300"></label>' +
@@ -2641,9 +2650,14 @@ var qrcode = function() {
         if (!f) { b.disabled = false; err.textContent = "Completá día y hora."; return; }
         if (!n) { b.disabled = false; err.textContent = ERR.lugar_invalido; return; }
         if (!cant) { b.disabled = false; err.textContent = ERR.cupo_invalido; return; }
+        var h1 = $("#d-h").value, h2 = $("#d-h2").value, mins = null;
+        if (h2) { mins = (parseInt(h2.slice(0, 2), 10) * 60 + parseInt(h2.slice(3), 10)) - (parseInt(h1.slice(0, 2), 10) * 60 + parseInt(h1.slice(3), 10)); if (mins <= 0) mins += 1440; }   // fin después de medianoche
         rpc("tk_a_configurar_fecha", { p_espectaculo: E.id, p_fecha: f, p_lugar: { nombre: n, direccion: $("#d-ld").value.trim() }, p_cupo_total: cant }).then(function (r2) {
-          b.disabled = false; if (!r2.ok) { err.textContent = msg(r2); return; }
-          toast("Guardado"); ir("/ev/" + E.id + "/entradas");
+          if (!r2.ok) { b.disabled = false; err.textContent = msg(r2); return; }
+          return rpc("tk_a_hasta", { p_espectaculo: E.id, p_minutos: mins }).then(function (r3) {
+            b.disabled = false; if (!r3.ok) { err.textContent = msg(r3); return; }
+            toast("Guardado"); ir("/ev/" + E.id + "/entradas");
+          });
         });
       });
     };
@@ -2701,7 +2715,8 @@ var qrcode = function() {
     cargar();
   }
   function tOpciones(E, c) {
-    var cfg = E.config, otros0 = cfg.otros_organizadores !== false, cp = cfg.campos || {};
+    var cfg = E.config, cp = cfg.campos || {};
+    var otrosBase = cfg.otros_organizadores !== false, otros0 = cfg.otros_organizadores === true;   // null = sin elegir: en la base vale «sí», en pantalla arranca apagado
     function sel(k, t, fijo) {   // fila: dato + No / Opcional / Obligatorio; nombre y mail fijos en Obligatorio
       var v = fijo ? "obligatorio" : cp[k] || "no";
       return '<div class="campo"><span>' + t + '</span><div class="seg" role="radiogroup" aria-label="' + t + '"' + (fijo ? "" : ' data-campo="' + k + '"') + ' data-valor="' + v + '">' +
@@ -2745,7 +2760,7 @@ var qrcode = function() {
     $("#op-ok").onclick = function () {
       var otros = $("#op-otros").checked, t = $("#op-t").value.trim(), oe = $("#op-oe").checked;
       var err = function (r) { $("#op-err").textContent = msg(r); };
-      var paso1 = otros === otros0 ? Promise.resolve({ ok: true }) : rpc("tk_a_otros_organizadores", { p_espectaculo: E.id, p_si: otros });
+      var paso1 = otros === otrosBase && cfg.otros_organizadores != null ? Promise.resolve({ ok: true }) : rpc("tk_a_otros_organizadores", { p_espectaculo: E.id, p_si: otros });
       paso1.then(function (r0) {
         if (!r0.ok) return err(r0);
         var campos = {}; $$("[data-campo]", c).forEach(function (g) { campos[g.getAttribute("data-campo")] = g.getAttribute("data-valor"); });
@@ -2753,7 +2768,7 @@ var qrcode = function() {
         if (otros) { cambios.cupo_organizador = parseInt($("#op-c").value, 10); cambios.tope_organizadores = t ? parseInt(t, 10) : null; }
         return rpc("tk_a_config_evento", { p_espectaculo: E.id, p_cambios: cambios }).then(function (r) {
           if (!r.ok) return err(r);
-          var oeAhora = otros0 === otros ? cfg.organizador_entra !== false : otros;   // al volver a «sí», a07 deja la opción en true
+          var oeAhora = otrosBase === otros && cfg.otros_organizadores != null ? cfg.organizador_entra !== false : otros;   // tk_a_otros_organizadores deja la opción en true con «sí»
           return (!otros || oe === oeAhora ? Promise.resolve({ ok: true }) : rpc("tk_a_organizador_entra", { p_espectaculo: E.id, p_si: oe })).then(function (r2) {
             if (!r2.ok) return err(r2);
             toast("Guardado"); ir("/ev/" + E.id + "/publicar");
@@ -2765,33 +2780,37 @@ var qrcode = function() {
   function tPublicar(E, c) {
     var i = precio(E.cupo_total || 0), listo = !!(E.fecha && E.lugar && E.cupo_total);
     var cfg = E.config, falta = '<span class="falta">Falta completar</span>';
-    var fila = function (k, v) { return '<div class="res-f"><span>' + k + "</span><b>" + v + "</b></div>"; };
-    var bloque = function (t, tab, filas) { return '<div class="res-b"><div class="fila ent"><h3>' + t + '</h3><a href="/ev/' + E.id + "/" + tab + '" data-ir class="chico">Editar</a></div>' + filas + "</div>"; };
     var cp = cfg.campos || {};
-    var pedidos = ["Nombre", "mail"].concat([["dni", "DNI"], ["celular", "celular"], ["responsable", "adulto responsable"]].filter(function (x) { return cp[x[0]] && cp[x[0]] !== "no"; })
-      .map(function (x) { return x[1] + (cp[x[0]] === "opcional" ? " (opcional)" : ""); }));
-    c.innerHTML = '<section class="tarj"><h2>Resumen</h2>' +
-      bloque("El evento", "datos",
-        fila("Nombre", h(E.titulo)) + (E.descripcion ? fila("Descripción", h(E.descripcion)) : "") +
-        fila("Fecha y hora", E.fecha ? h(fecha(E.fecha)) : falta) +
-        fila("Lugar", E.lugar ? h(E.lugar.nombre) + (E.lugar.direccion ? '<br><span class="chico">' + h(E.lugar.direccion) + "</span>" : "") : falta) +
-        fila("Invitados en total", E.cupo_total ? E.cupo_total : falta) + (cfg.dress_code ? fila("Dress code", h(cfg.dress_code)) : "") +
-        fila("Flyer", E.imagen_url ? '<img class="flyer" src="' + h(E.imagen_url) + '" alt="">' : '<span class="chico">Sin flyer (opcional)</span>')) +
-      bloque("Entradas", "entradas",
-        fila("Otros organizadores", cfg.otros_organizadores === false ? "No" : "Sí") +
-        (cfg.otros_organizadores === false ? "" :
-        fila("Organizadores", cfg.tope_organizadores || "Sin tope") +
-        fila("Entradas por organizador", cfg.cupo_organizador) +
-        fila("El organizador tiene entrada", cfg.organizador_entra !== false ? "Sí" : "No") +
-        (cfg.tope_organizadores && E.cupo_total ? fila("Sin asignar", Math.max(0, E.cupo_total - cfg.tope_organizadores * cfg.cupo_organizador)) : "")) +
-        fila("Cierre de listas", E.cierre ? h(dia(E.cierre)) + ' <span class="chico">(' + (cfg.cierre_dias === 0 ? "el mismo día" : -cfg.cierre_dias + (cfg.cierre_dias === -1 ? " día antes" : " días antes")) + ")</span>" : (cfg.cierre_dias === 0 ? "El mismo día" : -cfg.cierre_dias + " días antes")) +
-        fila("Datos de cada invitado", h(pedidos.join(", ")))) + "</section>" +
-      '<section class="tarj"><h2>Tu paquete</h2><table class="precios">' + ["Hasta 200 invitados", "De 201 a 400", "De 401 a 700", "Más de 700"].map(function (t, k) {
-        return '<tr class="' + (k === i && E.cupo_total ? "act" : "") + '"><td>' + t + '</td><td style="text-align:right">' + pesos(PRECIOS[k][1]) + "</td></tr>"; }).join("") +
-      '</table></section>' +
+    var solo = cfg.otros_organizadores === false, l = E.lugar || {};
+    var dato = function (ic, b, sub) { return '<div class="dato"><i aria-hidden="true">' + ic + "</i><div><b>" + b + "</b>" + (sub ? "<span>" + sub + "</span>" : "") + "</div></div>"; };
+    var caja = function (n, t) { return '<div class="stat"><b>' + n + "</b><span>" + t + "</span></div>"; };
+    var editar = function (tab) { return '<a class="edit" href="/ev/' + E.id + "/" + tab + '" data-ir>Editar</a>'; };
+    var hr = E.hasta ? fechaR(E.fecha, E.hasta).split(" · ")[1] : E.fecha ? fecha(E.fecha).split(" · ")[1] : "";
+    var etiquetas = ["Nombre", "Mail"].map(function (t) { return '<span class="chipm">' + t + "</span>"; }).concat(
+      [["dni", "DNI"], ["celular", "Celular"], ["responsable", "Adulto responsable"]].filter(function (x) { return cp[x[0]] && cp[x[0]] !== "no"; })
+        .map(function (x) { return '<span class="chipm' + (cp[x[0]] === "opcional" ? " op" : "") + '">' + x[1] + (cp[x[0]] === "opcional" ? " · opcional" : "") + "</span>"; })).join("");
+    var cierre = E.cierre ? dia(E.cierre) : (cfg.cierre_dias === 0 ? "Mismo día" : -cfg.cierre_dias + " d antes");
+    var libres = cfg.tope_organizadores && E.cupo_total ? Math.max(0, E.cupo_total - cfg.tope_organizadores * cfg.cupo_organizador) : null;
+    c.innerHTML = '<section class="tarj"><div class="res-hero">' +
+        (E.imagen_url ? '<img class="fly" src="' + h(E.imagen_url) + '" alt="">' : '<a class="fly vacio-fly" href="/ev/' + E.id + '/datos" data-ir>Flyer</a>') +
+        '<div class="col" style="gap:14px"><div class="fila ent" style="align-items:flex-start"><h2 class="res-tit">' + h(E.titulo) + "</h2>" + editar("datos") + "</div>" +
+        (E.fecha ? dato("📅", h(fechaLarga(E.fecha)), h(hr)) : dato("📅", falta)) +
+        (E.lugar ? dato("📍", h(l.nombre), l.direccion ? h(l.direccion) : "") : dato("📍", falta)) +
+        (cfg.dress_code ? dato("👔", h(cfg.dress_code), "Dress code") : "") +
+        (E.descripcion ? '<p class="res-desc">' + h(E.descripcion) + "</p>" : "") + "</div></div></section>" +
+      '<section class="tarj"><div class="fila ent"><h2>Entradas</h2>' + editar("entradas") + "</div>" +
+        '<div class="stats">' + caja(E.cupo_total || "–", "entradas") +
+          (solo ? caja(cierre, "cierre de listas") :
+            caja(cfg.tope_organizadores || "Sin tope", "organizadores") + caja(cfg.cupo_organizador, "por organizador") + caja(cierre, "cierre de listas")) + "</div>" +
+        (cfg.otros_organizadores == null ? '<div class="otros"><span class="falta">Otros organizadores: falta completar</span></div>' :
+          '<div class="otros">' + (solo ? "<span>Sin otros organizadores</span>" : "<span>Organizador " + (cfg.organizador_entra !== false ? "con" : "sin") + " entrada</span>" + (libres != null ? "<span>" + libres + " sin asignar</span>" : "")) + "</div>") +
+        '<div class="fila" style="gap:8px;flex-wrap:wrap"><span class="chico" style="font-weight:700">Datos de cada invitado</span><div class="chips">' + etiquetas + "</div></div>" +
+        '<a class="btn sec" href="/ev/' + E.id + '/vista" data-ir id="pu-vista">Vista previa de la entrada</a></section>' +
+      '<section class="tarj"><h2>Tu paquete</h2><div class="plan"><div><div style="font-weight:800">' + ["Hasta 200 invitados", "De 201 a 400 invitados", "De 401 a 700 invitados", "Más de 700 invitados"][i] + '</div><span class="chico">Pago único por evento</span></div><b>' + pesos(PRECIOS[i][1]) + "</b></div>" +
+        '<div class="otros">' + ["Hasta 200", "201–400", "401–700", "+700"].map(function (t, k) { return k === i ? "" : "<span>" + t + " · " + pesos(PRECIOS[k][1]) + "</span>"; }).join("") + "</div></section>" +
       (E.estado_pub === "publicado" ? '<p class="aviso ok">El evento está publicado: los organizadores ya se pueden anotar con el link.</p>' :
         E.estado_pub === "pagado" ? '<button class="btn lleno" id="pu-ok"' + (listo ? "" : " disabled") + ">Publicar</button>" :
-        '<button class="btn lleno" disabled>Pagar ' + (E.cupo_total ? pesos(PRECIOS[i][1]) + " " : "") + "y publicar</button><p class=\"aviso\">El pago con Mercado Pago se habilita en la próxima etapa.</p>") +
+        '<button class="btn lleno" disabled>Pagar ' + (E.cupo_total ? pesos(PRECIOS[i][1]) + " " : "") + "y publicar</button><p class=\"aviso\">Mercado Pago: próximamente</p>") +
       '<p class="error" id="pu-err"></p>';
     if ($("#pu-ok")) $("#pu-ok").onclick = function () { rpc("tk_a_publicar", { p_espectaculo: E.id }).then(function (r) { if (!r.ok) return ($("#pu-err").textContent = msg(r)); toast("Publicado"); ir(E.config.otros_organizadores === false ? "/o/" + E.id : "/ev/" + E.id + "/organizadores"); }); };
   }
@@ -2800,7 +2819,7 @@ var qrcode = function() {
   function vInscripcion(tok) {
     cargando();
     rpc("tk_a_inscripcion_info", { p_token: tok }).then(function (I) {
-      if (!I.ok) return poner(cab('<span class="marca">Taqui</span>') + '<main class="cont ang"><p class="aviso mal">' + h(msg(I)) + "</p></main>");
+      if (!I.ok) return poner(cab('<span class="marca">' + logoTaqui() + '</span>') + '<main class="cont ang"><p class="aviso mal">' + h(msg(I)) + "</p></main>");
       var ev = I.evento;
       var top = cab('<div class="fila ent"><span class="marca">' + h(ev.productora) + "</span>" + (S ? '<button class="btn txt" style="color:#D8CCE2" data-salir>Salir</button>' : "") + "</div>" +
         '<div class="fila" style="gap:14px;align-items:flex-start">' + (ev.imagen_url ? '<img class="flyer" src="' + h(ev.imagen_url) + '" alt="">' : "") +
@@ -2895,17 +2914,30 @@ var qrcode = function() {
   function deHex(s) { var a = new Uint8Array(s.length / 2); for (var i = 0; i < a.length; i++) a[i] = parseInt(s.substr(i * 2, 2), 16); return a; }
   function ics(E, link) {
     var d = new Date(E.fecha), f = function (x) { return x.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, ""); };
-    var t = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Taqui//ES", "BEGIN:VEVENT", "UID:" + link + "@taqui", "DTSTAMP:" + f(new Date()), "DTSTART:" + f(d), "DTEND:" + f(new Date(d.getTime() + 5 * 3600e3)),
+    var t = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Taqui//ES", "BEGIN:VEVENT", "UID:" + link + "@taqui", "DTSTAMP:" + f(new Date()), "DTSTART:" + f(d), "DTEND:" + f(E.hasta ? new Date(E.hasta) : new Date(d.getTime() + 5 * 3600e3)),
       "SUMMARY:" + String(E.titulo).replace(/[,;\n]/g, " "), "LOCATION:" + [E.lugar && E.lugar.nombre, E.lugar && E.lugar.direccion].filter(Boolean).join(" - ").replace(/[,;\n]/g, " "),
       "DESCRIPTION:Tu entrada: " + APP + "/e/" + link, "END:VEVENT", "END:VCALENDAR"].join("\r\n");
     var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([t], { type: "text/calendar" })); a.download = "evento.ics"; document.body.appendChild(a); a.click(); a.remove();
   }
+  function logoTaqui() { return '<img class="logo-tq" src="' + (CFG.logo_blanco || "") + '" alt="Taqui" width="53" height="24">'; }
   function pieTaqui() {
     return '<a class="pie tq" href="https://taqui.vertexsur.com/" target="_blank" rel="noopener"><span>Entradas por</span><img src="' + (CFG.logo || "") + '" alt="Taqui" width="70" height="32"></a>';
   }
+  function vVistaPrevia(id) {   // la entrada real con un invitado de ejemplo; el QR no sirve para entrar
+    cargando();
+    rpc("tk_a_evento", { p_espectaculo: id }).then(function (E) {
+      if (!E.ok) return poner(cab(barraUsuario(["/", "Inicio"])) + '<main class="cont"><p class="aviso mal">' + h(msg(E)) + "</p></main>");
+      var sec = ""; for (var i = 0; i < 32; i++) sec += "0123456789abcdef"[Math.floor(Math.random() * 16)];
+      mostrarEntrada({ ok: true, ahora: Date.now(), invitado: { nombre: "Nombre Apellido" }, entrada: { id: "vista-previa", secreto: sec },
+        evento: { titulo: E.titulo, productora: E.productora.nombre, fecha: E.fecha, hasta: E.hasta, lugar: E.lugar, dress_code: E.config.dress_code, imagen_url: E.imagen_url } }, null, id);
+    });
+  }
   function vInvitado(link) {
     cargando();
-    rpc("tk_a_entrada", { p_link: link }).then(function (R) {
+    rpc("tk_a_entrada", { p_link: link }).then(function (R) { mostrarEntrada(R, link, null); });
+  }
+  function mostrarEntrada(R, link, vista) {   // vista = id del evento cuando es la vista previa de la productora
+    (function () {
       if (!R.ok) {
         var m = { anulada: ["#E2262F", "#FCE9EA", "✕", "Esta entrada fue anulada", "Si creés que es un error, hablá con quien te invitó."] }[R.error] ||
           (R.error === "red" ? ["#6B5A77", "#EEE8F2", "!", "No hay conexión", "Revisá tu conexión y volvé a abrir el link."] : ["#6B5A77", "#EEE8F2", "?", "No encontramos esta entrada", "Revisá el último mail que te llegó."]);
@@ -2914,19 +2946,20 @@ var qrcode = function() {
       var E = R.evento, en = R.entrada, off = R.ahora - Date.now();
       var dir = [E.lugar && E.lugar.nombre, E.lugar && E.lugar.direccion].filter(Boolean).join(", ");
       var top = cab('<div class="fila" style="gap:14px">' + (E.imagen_url ? '<img class="flyer" src="' + h(E.imagen_url) + '" alt="">' : "") +
-        '<div class="col" style="gap:3px"><span class="chico" style="text-transform:uppercase;letter-spacing:.04em">' + h(E.productora || "") + "</span><h1>" + h(E.titulo) + '</h1><span class="sub">' + h(fecha(E.fecha)) + "</span></div></div>");
+        '<div class="col" style="gap:3px"><span class="chico" style="text-transform:uppercase;letter-spacing:.04em">' + h(E.productora || "") + "</span><h1>" + h(E.titulo) + '</h1><span class="sub">' + h(fechaR(E.fecha, E.hasta)) + "</span></div></div>");
       var principal;
       if (en.ingreso_at) principal = '<div class="estado" style="background:#E6F4EC"><div class="ic" style="background:#1F8A4C">✓</div><div class="col" style="gap:4px"><b>Ya ingresaste</b><span class="chico">' + h(fecha(en.ingreso_at)) + ". ¡Que lo disfrutes!</span></div></div>";
       else if (R.terminado) principal = '<div class="estado" style="background:#EEE8F2"><div class="ic" style="background:#6B5A77">i</div><div class="col" style="gap:4px"><b>El evento ya terminó</b><span class="chico">Gracias por venir.</span></div></div>';
       else principal = '<div class="qr"><div class="cod" id="qr" aria-label="Código QR de tu entrada"></div><b style="font-family:Fredoka,Nunito,sans-serif;font-size:20px">' + h(R.invitado.nombre) + '</b>' +
         '<div class="bar"><div id="qr-b" style="width:100%"></div></div><span class="chico" id="qr-t">El código cambia cada 20 s · una captura no sirve</span></div>' +
         '<p class="chico" style="text-align:center">En la puerta mostrá esta pantalla. Si no escanea, subí el brillo.</p>';
-      poner(top + '<main class="cont ang"><span style="font-size:16px">Hola <b>' + h(String(R.invitado.nombre).split(" ")[0]) + "</b>, esta es tu entrada.</span>" + principal +
+      var barraVista = vista ? '<div class="vista-barra"><a href="/ev/' + vista + '/publicar" data-ir>‹ Volver</a><b>Vista previa de la entrada</b></div>' : "";
+      poner(barraVista + top + '<main class="cont ang"><span style="font-size:16px">Hola <b>' + h(String(R.invitado.nombre).split(" ")[0]) + "</b>, esta es tu entrada.</span>" + principal +
         '<div class="col" style="gap:8px;font-size:14px">' + (dir ? '<div class="fila"><span class="chico" style="width:84px">Dónde</span><b>' + h(dir) + "</b></div>" : "") +
         (E.dress_code ? '<div class="fila"><span class="chico" style="width:84px">Dress code</span><b>' + h(E.dress_code) + "</b></div>" : "") + "</div>" +
         '<div class="fila">' + (dir ? '<a class="btn sec" style="flex:1" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(dir) + '">Cómo llegar</a>' : "") +
         '<button class="btn sec" style="flex:1" id="cal">Agendar</button></div></main>' + pieTaqui());
-      $("#cal").onclick = function () { ics(E, link); };
+      $("#cal").onclick = function () { if (!vista) ics(E, link); };
       if (!$("#qr")) return;
       var clave = null, ultima = -1, seg = (R.qr && R.qr.segundos) || 20, pref = (R.qr && R.qr.prefijo) || "TQ";
       var sub = window.crypto && crypto.subtle;
@@ -2944,11 +2977,11 @@ var qrcode = function() {
       }
       var t1 = setInterval(tic, 250);
       var t2 = setInterval(function () {               // se entera solo cuando la puerta lo marca
-        if (document.hidden) return;
+        if (document.hidden || vista) return;
         rpc("tk_a_entrada", { p_link: link }).then(function (r) { if ((r.ok && r.entrada.ingreso_at) || r.error === "anulada") vInvitado(link); });
       }, 15000);
       limpiar.push(function () { clearInterval(t1); clearInterval(t2); });
-    });
+    })();
   }
 
   // ---------- puerta ----------
@@ -2961,7 +2994,7 @@ var qrcode = function() {
   }
   function puertaLogin() {
     var slug = new URLSearchParams(location.search).get("p") || "";
-    poner('<main class="cont ang"><span class="marca">Taqui · Puerta</span><h1>Control de ingreso</h1>' +
+    poner('<main class="cont ang"><span class="marca">' + logoTaqui() + ' · Puerta</span><h1>Control de ingreso</h1>' +
       '<label style="color:#ccc">Productora<input id="pu-s" autocapitalize="off" value="' + h(slug) + '" placeholder="dirección de la productora"></label>' +
       '<label style="color:#ccc">PIN de puerta<input id="pu-p" type="password" inputmode="numeric" maxlength="8"></label>' +
       '<button class="btn lleno" id="pu-ok">Entrar</button><p class="error" id="pu-err"></p></main>');
@@ -2975,7 +3008,7 @@ var qrcode = function() {
     };
   }
   function puertaFunciones(P) {
-    poner('<main class="cont ang"><div class="fila ent"><span class="marca">Taqui · Puerta</span><button class="btn txt" style="color:#ccc" id="pu-x">Salir</button></div><h1>¿Qué evento controlás?</h1>' +
+    poner('<main class="cont ang"><div class="fila ent"><span class="marca">' + logoTaqui() + ' · Puerta</span><button class="btn txt" style="color:#ccc" id="pu-x">Salir</button></div><h1>¿Qué evento controlás?</h1>' +
       (P.funciones.length ? P.funciones.map(function (f) { return '<button class="btn osc lleno" style="height:auto;padding:14px;flex-direction:column;align-items:flex-start;background:#222" data-fun="' + f.id + '"><b>' + h(f.titulo) + '</b><span class="chico" style="color:#bbb">' + h(fecha(f.fecha_hora)) + " · " + f.ingresadas + " de " + f.vendidas + " ingresaron</span></button>"; }).join("") : '<p class="aviso">No hay eventos para hoy.</p>') + "</main>");
     $("#pu-x").onclick = function () { sessionStorage.removeItem("tka_puerta"); vPuerta(); };
     $$("[data-fun]").forEach(function (b) { b.onclick = function () { P.fun = b.getAttribute("data-fun"); P.titulo = b.querySelector("b").textContent; sessionStorage.setItem("tka_puerta", JSON.stringify(P)); vPuerta(); }; });
