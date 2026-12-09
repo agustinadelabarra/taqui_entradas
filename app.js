@@ -2415,7 +2415,7 @@ var qrcode = function() {
     if (p[0] === "i" && p[1]) return vInscripcion(p[1]);
     if (!S) return vLogin();
     if (p[0] === "nueva") return vNuevaProductora();
-    if (p[0] === "p" && p[1]) return vProductora(p[1]);
+    if (p[0] === "p" && p[1]) return p[2] === "config" ? vConfigProductora(p[1]) : vProductora(p[1]);
     if (p[0] === "ev" && p[1]) return vEvento(p[1], p[2] || "datos");
     if (p[0] === "o" && p[1]) return vMiLista(p[1]);
     return vInicio();
@@ -2486,7 +2486,7 @@ var qrcode = function() {
       var est = { pendiente: '<span class="chip esp">Esperando aprobación</span>', aprobado: '<span class="chip ok">Aprobado</span>', rechazado: '<span class="chip mal">No aprobado</span>' };
       poner(cab(barraUsuario() + '<h1>Hola</h1><p class="sub">' + h(y.email) + "</p>") + '<main class="cont">' +
         (y.productoras.length ? '<section class="col"><h2>Tus productoras</h2>' + y.productoras.map(function (p) {
-          return '<a class="tarj link" href="/p/' + p.id + '" data-ir><div class="fila ent"><b>' + h(p.nombre) + '</b><span class="chip">' + (p.rol === "duena" ? "Dueña" : "Delegado") + "</span></div></a>";
+          return '<a class="tarj link" href="/p/' + p.id + '" data-ir><div class="fila ent"><b>' + h(p.nombre) + '</b><span class="chip">' + (p.rol === "duena" ? "Administrador" : "Staff") + "</span></div></a>";
         }).join("") + "</section>" : "") +
         (y.organizador_en.length ? '<section class="col"><h2>Eventos donde sos organizador</h2>' + y.organizador_en.map(function (o) {
           return '<a class="tarj link" href="/o/' + o.espectaculo_id + '" data-ir><div class="fila ent"><div class="col" style="gap:2px"><b>' + h(o.evento) + '</b><span class="chico">' + h(o.productora) + "</span></div>" + (est[o.estado] || "") + "</div></a>";
@@ -2534,17 +2534,13 @@ var qrcode = function() {
           '<span class="chico">' + e.organizadores + " organizadores" + (e.pendientes ? " · <b style=\"color:var(--rojo)\">" + e.pendientes + " por aprobar</b>" : "") +
           " · " + e.invitados + (e.lugares ? " de " + e.lugares : "") + " invitados</span></div></div></a>";
       }).join("");
-      poner(cab(barraUsuario(["/", "Inicio"]) + '<h1>' + h(P.nombre) + '</h1><p class="sub">' + (duena ? "Dueña" : "Delegado") + " · taqui/" + h(P.slug) + "</p>") +
+      var engranaje = duena ? '<a class="icono" style="color:#D8CCE2" href="/p/' + id + '/config" data-ir title="Configuración" aria-label="Configuración"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>' : "";
+      poner(cab(barraUsuario(["/", "Inicio"]) + '<div class="fila ent"><h1>' + h(P.nombre) + "</h1>" + engranaje + "</div>") +
         '<main class="cont">' +
         '<section class="col"><div class="fila ent"><h2>Tus eventos</h2>' + (duena ? '<button class="btn chico" id="pe-nuevo" style="color:#fff">+ Nuevo evento</button>' : "") + "</div>" +
         '<div class="tarj oculto" id="pe-form"><label>Nombre del evento<input id="pe-t" maxlength="120" placeholder="Ej.: Fiesta de egresados · Promo 2026"></label>' +
         '<div class="fila"><button class="btn" id="pe-crear">Crear</button><button class="btn txt" id="pe-cancel">Cancelar</button></div><p class="error" id="pe-err"></p></div>' +
         (evs || '<div class="tarj vacio">Todavía no tenés eventos.' + (duena ? " Creá el primero con «+ Nuevo evento»." : "") + "</div>") + "</section>" +
-        (duena ? '<section class="tarj"><h2>Puerta</h2><p class="chico">El PIN que usa quien controla el ingreso. La puerta se abre en <a href="/puerta?p=' + h(P.slug) + '" data-ir>' + h(APP.replace(/^https?:\/\//, "")) + "/puerta</a>.</p>" +
-          '<div class="fila"><input id="pp-pin" inputmode="numeric" maxlength="6" placeholder="' + (P.pin_puerta ? "PIN configurado · escribí uno nuevo para cambiarlo" : "4 a 6 números") + '"><button class="btn sec" id="pp-ok">Guardar</button></div><p class="error" id="pp-err"></p></section>' +
-          '<section class="tarj"><h2>Delegados</h2><p class="chico">Pueden aprobar organizadores y ver el seguimiento. No cambian la configuración ni pagan.</p><div class="lista">' +
-          P.miembros.map(function (m) { return '<div class="item"><div class="ini">' + h(ini(m.email)) + '</div><div class="txt"><b>' + h(m.email) + "</b><span>" + (m.rol === "duena" ? "Dueña" : m.activo ? "Delegado" : "Delegado · todavía no entró") + "</span></div></div>"; }).join("") +
-          '</div><div class="fila"><input id="pd-mail" type="email" placeholder="mail del delegado"><button class="btn sec" id="pd-ok">Sumar</button></div><p class="error" id="pd-err"></p></section>' : "") +
         "</main>");
       if (!duena) return;
       $("#pe-nuevo").onclick = function () { $("#pe-form").classList.remove("oculto"); $("#pe-t").focus(); };
@@ -2553,11 +2549,22 @@ var qrcode = function() {
         var b = this; b.disabled = true;
         rpc("tk_a_crear_evento", { p_productora: id, p_titulo: $("#pe-t").value }).then(function (r) { b.disabled = false; if (!r.ok) return ($("#pe-err").textContent = msg(r)); ir("/ev/" + r.id + "/datos"); });
       };
-      $("#pp-ok").onclick = function () {
-        rpc("tk_a_pin_puerta", { p_productora: id, p_pin: $("#pp-pin").value.trim() }).then(function (r) { if (!r.ok) return ($("#pp-err").textContent = msg(r)); toast("PIN de puerta guardado"); vProductora(id); });
-      };
-      $("#pd-ok").onclick = function () {
-        rpc("tk_a_invitar_delegado", { p_productora: id, p_email: $("#pd-mail").value.trim() }).then(function (r) { if (!r.ok) return ($("#pd-err").textContent = msg(r)); toast("Delegado sumado"); vProductora(id); });
+    });
+  }
+  function vConfigProductora(id) {   // configuración de la productora: datos y puerta (staff)
+    cargando();
+    rpc("tk_a_productora", { p_productora: id }).then(function (P) {
+      if (!P.ok) return poner(cab(barraUsuario(["/", "Inicio"])) + '<main class="cont"><p class="aviso mal">' + h(msg(P)) + "</p></main>");
+      var puerta = APP.replace(/^https?:\/\//, "") + "/puerta";
+      poner(cab(barraUsuario(["/p/" + id, P.nombre]) + "<h1>Configuración</h1>") +
+        '<main class="cont ang">' +
+        '<section class="tarj"><h2>Productora</h2><div class="res-f"><span>Nombre</span><b>' + h(P.nombre) + '</b></div><div class="res-f"><span>Dirección</span><b>' + h(P.slug) + "</b></div></section>" +
+        (P.rol === "duena" ? '<section class="tarj"><h2>Puerta</h2><p class="chico">El staff de puerta entra con este PIN en <a href="/puerta?p=' + h(P.slug) + '" data-ir>' + h(puerta) + "</a>.</p>" +
+          '<label>PIN de puerta<input id="pp-pin" inputmode="numeric" maxlength="6" placeholder="' + (P.pin_puerta ? "•••• (escribí otro para cambiarlo)" : "4 a 6 números") + '"></label>' +
+          '<button class="btn sec" id="pp-ok">Guardar PIN</button><p class="error" id="pp-err"></p></section>' : "") +
+        "</main>");
+      if ($("#pp-ok")) $("#pp-ok").onclick = function () {
+        rpc("tk_a_pin_puerta", { p_productora: id, p_pin: $("#pp-pin").value.trim() }).then(function (r) { if (!r.ok) return ($("#pp-err").textContent = msg(r)); toast("PIN de puerta guardado"); vConfigProductora(id); });
       };
     });
   }
