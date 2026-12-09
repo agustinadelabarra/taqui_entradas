@@ -2432,7 +2432,7 @@ var qrcode = function() {
   // ---------- login (Google o código por mail) ----------
   function vLogin(titulo, texto) {
     poner(cab(barraUsuario()) + '<main class="cont ang">' +
-      '<div class="col"><h1>' + h(titulo || "Entrá a Taqui") + '</h1><p class="chico">' + h(texto || "Con tu cuenta de Google o con un código que te mandamos por mail. No hace falta contraseña.") + "</p></div>" +
+      '<div class="col"><h1>' + h(titulo || "Entrá a Taqui") + '</h1><p class="chico">' + h(texto || "") + "</p></div>" +
       formLogin() + "</main>");
     activarLogin(function () { pintar(); });
   }
@@ -2440,11 +2440,11 @@ var qrcode = function() {
     return '<div class="tarj" id="lg">' +
       '<button class="btn google lleno" id="lg-g"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.6 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-5 2.3-8.2 2.3-6.2 0-11.5-4.1-13.4-9.8l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>Continuar con Google</button>' +
       '<div class="sep">o con tu mail</div>' +
-      '<div class="col" id="lg-1"><label>Tu mail<input type="email" id="lg-mail" autocomplete="email" inputmode="email" placeholder="nombre@mail.com"></label>' +
-      '<button class="btn osc lleno" id="lg-env">Mandame el código</button></div>' +
+      '<div class="col" id="lg-1"><label>Mail<input type="email" id="lg-mail" autocomplete="email" inputmode="email" placeholder="nombre@mail.com"></label>' +
+      '<button class="btn osc lleno" id="lg-env">Enviar código</button></div>' +
       '<div class="col oculto" id="lg-2"><p class="chico" id="lg-dice"></p><label>Código de 6 números<input id="lg-cod" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="······"></label>' +
       '<button class="btn osc lleno" id="lg-ok">Entrar</button><button class="btn txt" id="lg-otro">Usar otro mail</button>' +
-      '<p class="chico">¿No te llegó? Fijate en spam o correo no deseado.</p></div>' +
+      '</div>' +
       '<p class="error" id="lg-err"></p></div>';
   }
   function activarLogin(listo) {
@@ -2458,7 +2458,7 @@ var qrcode = function() {
         b.disabled = false;
         if (!j._ok) { $("#lg-err").textContent = j.error === "red" ? ERR.red : (j.code === 429 || /rate|seconds/i.test(j.msg || j.message || "") ? "Esperá un minuto antes de pedir otro código." : "No pudimos mandar el código. Probá de nuevo."); return; }
         $("#lg-1").classList.add("oculto"); $("#lg-2").classList.remove("oculto");
-        $("#lg-dice").textContent = "Te mandamos un código a " + mail + "."; $("#lg-cod").focus();
+        $("#lg-dice").textContent = "Código enviado a " + mail; $("#lg-cod").focus();
       });
     };
     $("#lg-ok").onclick = function () {
@@ -2491,7 +2491,7 @@ var qrcode = function() {
         (y.organizador_en.length ? '<section class="col"><h2>Eventos donde sos organizador</h2>' + y.organizador_en.map(function (o) {
           return '<a class="tarj link" href="/o/' + o.espectaculo_id + '" data-ir><div class="fila ent"><div class="col" style="gap:2px"><b>' + h(o.evento) + '</b><span class="chico">' + h(o.productora) + "</span></div>" + (est[o.estado] || "") + "</div></a>";
         }).join("") + "</section>" : "") +
-        '<section class="tarj"><h2>¿Organizás un evento?</h2><p class="chico">Creá tu productora y armá tu primer evento con lista de invitados y entradas con QR.</p><a class="btn" href="/nueva" data-ir>Crear mi productora</a></section>' +
+        '<section class="tarj"><h2>Productora</h2><a class="btn" href="/nueva" data-ir>Crear mi productora</a></section>' +
         "</main>");
     });
   }
@@ -2500,7 +2500,7 @@ var qrcode = function() {
     poner(cab(barraUsuario(["/", "Inicio"]) + "<h1>Tu productora</h1><p class=\"sub\">Se hace una sola vez. Después creás todos los eventos que quieras.</p>") +
       '<main class="cont ang"><div class="tarj">' +
       '<label>Nombre<input id="np-n" maxlength="80" placeholder="Ej.: Productora del Sur"></label>' +
-      '<label>Dirección <span class="op">(para la puerta y tus links)</span><input id="np-s" maxlength="40" autocapitalize="off" placeholder="productora-del-sur"></label>' +
+      '<label>Dirección<input id="np-s" maxlength="40" autocapitalize="off" placeholder="productora-del-sur"></label>' +
       '<button class="btn lleno" id="np-ok">Crear productora</button><p class="error" id="np-err"></p></div></main>');
     var tocado = false;
     $("#np-s").oninput = function () { tocado = true; };
@@ -2559,8 +2559,8 @@ var qrcode = function() {
       poner(cab(barraUsuario(["/p/" + id, P.nombre]) + "<h1>Configuración</h1>") +
         '<main class="cont ang">' +
         '<section class="tarj"><h2>Productora</h2><div class="res-f"><span>Nombre</span><b>' + h(P.nombre) + '</b></div><div class="res-f"><span>Dirección</span><b>' + h(P.slug) + "</b></div></section>" +
-        (P.rol === "duena" ? '<section class="tarj"><h2>Puerta</h2><p class="chico">El staff de puerta entra con este PIN en <a href="/puerta?p=' + h(P.slug) + '" data-ir>' + h(puerta) + "</a>.</p>" +
-          '<label>PIN de puerta<input id="pp-pin" inputmode="numeric" maxlength="6" placeholder="' + (P.pin_puerta ? "•••• (escribí otro para cambiarlo)" : "4 a 6 números") + '"></label>' +
+        (P.rol === "duena" ? '<section class="tarj"><h2>Puerta</h2><div class="res-f"><span>Link de puerta</span><b><a href="/puerta?p=' + h(P.slug) + '" data-ir>' + h(puerta) + "</a></b></div>" +
+          '<label>PIN de puerta<input id="pp-pin" inputmode="numeric" maxlength="6" placeholder="' + (P.pin_puerta ? "••••" : "4 a 6 números") + '"></label>' +
           '<button class="btn sec" id="pp-ok">Guardar PIN</button><p class="error" id="pp-err"></p></section>' : "") +
         "</main>");
       if ($("#pp-ok")) $("#pp-ok").onclick = function () {
@@ -2578,15 +2578,16 @@ var qrcode = function() {
     rpc("tk_a_evento", { p_espectaculo: id }).then(function (E) {
       if (!E.ok) return poner(cab(barraUsuario(["/", "Inicio"])) + '<main class="cont"><p class="aviso mal">' + h(msg(E)) + "</p></main>");
       var duena = E.rol === "duena";
-      var tabs = duena ? [["datos", "1 · Datos"], ["entradas", "2 · Entradas"], ["publicar", "3 · Publicar"], ["organizadores", "Organizadores"]] : [["organizadores", "Organizadores"]];
+      var solo = E.config.otros_organizadores === false;
+      var tabs = duena ? [["datos", "1 · Datos"], ["entradas", "2 · Entradas"], ["publicar", "3 · Publicar"], solo ? ["invitados", "Invitados", "/o/" + id] : ["organizadores", "Organizadores"]] : [["organizadores", "Organizadores"]];
       if (tab === "opciones") tab = "entradas";
       if (!tabs.some(function (t) { return t[0] === tab; })) tab = tabs[0][0];
       var s = E.seguimiento;
       poner(cab(barraUsuario(["/p/" + E.productora.id, E.productora.nombre]) +
         '<div class="fila" style="gap:14px;align-items:flex-start">' + (E.imagen_url ? '<img class="flyer" src="' + h(E.imagen_url) + '" alt="">' : "") +
         '<div class="col" style="gap:4px"><h1>' + h(E.titulo) + '</h1><span class="sub">' + (E.fecha ? h(fecha(E.fecha)) + (E.lugar ? " · " + h(E.lugar.nombre) : "") : "Sin fecha") + "</span><span>" + (ESTADO_PUB[E.estado_pub] || "") + "</span></div></div>" +
-        '<div class="nums"><div><b>' + s.organizadores + "</b><span>organizadores</span></div><div><b>" + s.pendientes + "</b><span>por aprobar</span></div><div><b>" + (s.cargados + s.enviados) + (E.cupo_total ? '<small style="font-size:14px;color:#B3A6BC"> / ' + E.cupo_total + "</small>" : "") + "</b><span>invitados</span></div><div><b>" + s.enviados + "</b><span>entradas enviadas</span></div><div><b>" + s.ingresos + "</b><span>ingresaron</span></div></div>" +
-        '<nav class="tabs">' + tabs.map(function (t) { return '<a href="/ev/' + id + "/" + t[0] + '" data-ir class="' + (t[0] === tab ? "act" : "") + '">' + t[1] + avance(E, t[0]) + "</a>"; }).join("") + "</nav>") +
+        '<div class="nums">' + (solo ? "" : "<div><b>" + s.organizadores + "</b><span>organizadores</span></div><div><b>" + s.pendientes + "</b><span>por aprobar</span></div>") + "<div><b>" + (s.cargados + s.enviados) + (E.cupo_total ? '<small style="font-size:14px;color:#B3A6BC"> / ' + E.cupo_total + "</small>" : "") + "</b><span>invitados</span></div><div><b>" + s.enviados + "</b><span>entradas enviadas</span></div><div><b>" + s.ingresos + "</b><span>ingresaron</span></div></div>" +
+        '<nav class="tabs">' + tabs.map(function (t) { return '<a href="' + (t[2] || "/ev/" + id + "/" + t[0]) + '" data-ir class="' + (t[0] === tab ? "act" : "") + '">' + t[1] + avance(E, t[0]) + "</a>"; }).join("") + "</nav>") +
         '<main class="cont" id="ev-cuerpo"></main>');
       ({ datos: tDatos, organizadores: tOrganizadores, entradas: tOpciones, publicar: tPublicar })[tab](E, $("#ev-cuerpo"));
     });
@@ -2594,7 +2595,7 @@ var qrcode = function() {
   function avance(E, tab) {   // cuántos datos de cada paso están completos
     var cfg = E.config, l = E.lugar || {}, v;
     if (tab === "datos") v = [E.titulo, E.descripcion, cfg.dress_code, E.imagen_url, E.fecha, l.nombre, l.direccion, E.cupo_total];
-    else if (tab === "entradas") v = [cfg.tope_organizadores, cfg.cupo_organizador, cfg.cierre_dias != null, cfg.campos && Object.keys(cfg.campos).length];   // la opción «tiene entrada» siempre tiene valor
+    else if (tab === "entradas") v = cfg.otros_organizadores === false ? [cfg.cierre_dias != null] : [cfg.tope_organizadores, cfg.cupo_organizador, cfg.cierre_dias != null];   // la opción «tiene entrada» siempre tiene valor
     else if (tab === "publicar") v = [E.estado_pub === "publicado"];
     else return "";
     var n = v.filter(Boolean).length;
@@ -2615,7 +2616,7 @@ var qrcode = function() {
       '<label>Lugar<input id="d-ln" maxlength="120" value="' + h(E.lugar ? E.lugar.nombre : "") + '" placeholder="Ej.: Salón Los Aromos"></label>' +
       '<label>Dirección<input id="d-ld" maxlength="200" value="' + h(E.lugar ? E.lugar.direccion || "" : "") + '" placeholder="Calle, número, localidad"></label>' +
       '<label>Cantidad total de invitados<input type="number" id="d-c" min="1" max="5000" value="' + (E.cupo_total || "") + '" placeholder="Ej.: 300"></label>' +
-      '<p class="chico">Incluye a los organizadores (cada uno tiene su propia entrada). Define el precio del paquete.</p></section>' +
+      '</section>' +
       '<button class="btn lleno" id="d-ok">Guardar</button><p class="error" id="d-err"></p>';
     var img;
     $("#d-img").onchange = function () {
@@ -2650,12 +2651,11 @@ var qrcode = function() {
   function tOrganizadores(E, c) {
     var link = APP + "/i/" + E.inscripcion_token;
     if (E.estado_pub !== "publicado") {
-      c.innerHTML = '<section class="tarj"><h2>Organizadores</h2><p class="aviso">Cuando publiques el evento, acá vas a tener el link para que se anoten los organizadores, la lista para aprobarlos y el reparto de entradas.</p>' +
+      c.innerHTML = '<section class="tarj"><h2>Organizadores</h2><p class="aviso">Disponible al publicar</p>' +
         (E.rol === "duena" ? '<a class="btn sec" href="/ev/' + E.id + '/publicar" data-ir>Ir a Publicar</a>' : "") + "</section>";
       return;
     }
-    c.innerHTML = '<section class="tarj" id="o-rep"></section><section class="tarj"><h2>Link para los organizadores</h2><p class="chico">Compartilo en el grupo. Cada uno entra, se anota y queda esperando que lo apruebes.' +
-      (E.estado_pub !== "publicado" ? " <b>Funciona cuando el evento esté publicado.</b>" : "") + "</p>" +
+    c.innerHTML = '<section class="tarj" id="o-rep"></section><section class="tarj"><h2>Link para los organizadores</h2>' + (E.estado_pub !== "publicado" ? '<p class="aviso">Activo al publicar</p>' : "") +
       '<div class="copiar"><input readonly value="' + h(link) + '" id="o-l"><button class="btn sec chico" id="o-cp">Copiar</button></div>' +
       '<a class="btn wa" target="_blank" rel="noopener" href="' + h(waUrl("", "Anotate como organizador de " + E.titulo + " para cargar a tus invitados: " + link)) + '">Compartir por WhatsApp</a></section>' +
       '<section class="tarj"><div class="fila ent"><h2>Organizadores</h2><button class="btn sec chico oculto" id="o-todos"></button></div><div class="lista" id="o-lista"><div class="vacio">Cargando…</div></div></section>';
@@ -2669,10 +2669,10 @@ var qrcode = function() {
         var aprob = L.filter(function (o) { return o.estado === "aprobado"; }), libres = (E.cupo_total || 0) - asign, extra = aprob.length ? Math.floor(Math.max(0, libres) / aprob.length) : 0;
         $("#o-rep").innerHTML = '<h2>Reparto de entradas</h2><div class="nums" style="color:var(--osc)"><div><b>' + (E.cupo_total || 0) + '</b><span style="color:var(--gris)">en total</span></div><div><b>' + asign + '</b><span style="color:var(--gris)">asignadas a ' + activos.length + ' organizadores</span></div><div><b style="color:' + (libres < 0 ? "var(--rojo)" : "inherit") + '">' + libres + '</b><span style="color:var(--gris)">' + (libres < 0 ? "de más" : "sin asignar") + "</span></div></div>" +
           (duena && extra >= 1 ? '<button class="btn sec" id="o-rep-ok">Repartir las ' + libres + ' entre los ' + aprob.length + ' aprobados (+' + extra + " c/u)</button>" : "") +
-          (duena ? '<p class="chico">Para cambiar la cantidad de un organizador, tocá el lápiz en su fila.</p>' : "");
+          (duena ? '' : "");
         if ($("#o-rep-ok")) $("#o-rep-ok").onclick = function () {
           this.disabled = true;
-          Promise.all(aprob.map(function (o) { return rpc("tk_a_cupo_organizador", { p_espectaculo: E.id, p_elenco: o.id, p_cupo: Math.min(100, o.cupo + extra) }); }))
+          Promise.all(aprob.map(function (o) { return rpc("tk_a_cupo_organizador", { p_espectaculo: E.id, p_elenco: o.id, p_cupo: Math.min(5000, o.cupo + extra) }); }))
             .then(function (rs) { var mal = rs.filter(function (x) { return !x.ok; }); toast(mal.length ? msg(mal[0]) : "Entradas repartidas"); cargar(); });
         };
         $("#o-todos").textContent = "Aprobar todos (" + pend + ")"; $("#o-todos").classList.toggle("oculto", pend < 2);
@@ -2701,64 +2701,73 @@ var qrcode = function() {
     cargar();
   }
   function tOpciones(E, c) {
-    var cfg = E.config, cp = cfg.campos || {};
-    function sel(k, t) {   // fila compacta: dato + tres opciones
-      return '<div class="campo"><span>' + t + '</span><div class="seg" role="radiogroup" aria-label="' + t + '" data-campo="' + k + '" data-valor="' + (cp[k] || "no") + '">' +
+    var cfg = E.config, otros0 = cfg.otros_organizadores !== false, cp = cfg.campos || {};
+    function sel(k, t, fijo) {   // fila: dato + No / Opcional / Obligatorio; nombre y mail fijos en Obligatorio
+      var v = fijo ? "obligatorio" : cp[k] || "no";
+      return '<div class="campo"><span>' + t + '</span><div class="seg" role="radiogroup" aria-label="' + t + '"' + (fijo ? "" : ' data-campo="' + k + '"') + ' data-valor="' + v + '">' +
         [["no", "No"], ["opcional", "Opcional"], ["obligatorio", "Obligatorio"]].map(function (o) {
-          return '<button type="button" role="radio" data-v="' + o[0] + '" aria-checked="' + ((cp[k] || "no") === o[0]) + '">' + o[1] + "</button>"; }).join("") + "</div></div>";
+          return '<button type="button" role="radio" data-v="' + o[0] + '" aria-checked="' + (v === o[0]) + '"' + (fijo ? " disabled" : "") + ">" + o[1] + "</button>"; }).join("") + "</div></div>";
     }
     var cierres = [[0, "El mismo día del evento"]]; [1, 2, 3, 5, 7, 10, 14, 21, 30].forEach(function (d) { cierres.push([-d, d + (d === 1 ? " día antes" : " días antes")]); });
     var total = E.cupo_total || 0;
     c.innerHTML = '<section class="tarj"><h2>Entradas</h2>' +
       (total ? '<div class="fila ent"><span style="font-family:Fredoka,Nunito,sans-serif;font-size:34px;font-weight:600">' + total + ' <span class="chico" style="font-size:14px">entradas en total</span></span><a href="/ev/' + E.id + '/datos" data-ir class="chico">Cambiar</a></div>'
-        : '<p class="aviso">Primero cargá la cantidad total de invitados en <a href="/ev/' + E.id + '/datos" data-ir>Datos</a>.</p>') +
-      '<div class="dos"><label>¿Cuántos organizadores?<input type="number" id="op-t" min="1" max="2000" inputmode="numeric" value="' + (cfg.tope_organizadores || "") + '" placeholder="Ej.: 20"></label>' +
-      '<label>Entradas por organizador*<input type="number" id="op-c" min="1" max="100" inputmode="numeric" value="' + cfg.cupo_organizador + '"></label></div>' +
+        : '<div class="fila ent"><span>Entradas en total</span><a href="/ev/' + E.id + '/datos" data-ir class="falta">Falta completar</a></div>') +
+      '<label class="toggle"><input type="checkbox" id="op-otros"' + (otros0 ? " checked" : "") + '><span class="tg"></span><span>Otros organizadores</span></label>' +
+      '<div class="col' + (otros0 ? "" : " oculto") + '" id="op-org">' +
+      '<div class="dos"><label>Organizadores<input type="number" id="op-t" min="1" max="2000" inputmode="numeric" value="' + (cfg.tope_organizadores || "") + '" placeholder="Ej.: 20"></label>' +
+      '<label>Entradas por organizador<input type="number" id="op-c" min="1" max="' + (total || 5000) + '" inputmode="numeric" value="' + cfg.cupo_organizador + '"></label></div>' +
       '<label class="toggle"><input type="checkbox" id="op-oe"' + (cfg.organizador_entra !== false ? " checked" : "") + '><span class="tg"></span><span>El organizador tiene entrada</span></label>' +
-      '<p class="reparto" id="op-rep"></p>' +
-      '<p class="chico">* Ajustable</p></section>' +
+      '<p class="reparto" id="op-rep"></p></div></section>' +
       '<section class="tarj"><h2>Cierre de listas</h2>' +
-      '<label>Los organizadores pueden cargar invitados hasta<select id="op-ci">' + cierres.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cfg.cierre_dias ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></label>" +
-      '<p class="chico">Después del cierre no se suman ni se quitan invitados; las entradas cargadas se pueden seguir enviando hasta que empiece el evento.</p></section>' +
-      '<section class="tarj"><h2>Datos de cada invitado</h2><p class="chico">Nombre y mail se piden siempre. ¿Qué más?</p>' +
-      '<div class="campos">' + sel("dni", "DNI") + sel("celular", "Celular") + sel("responsable", "Adulto responsable") + "</div></section>" +
+      '<select id="op-ci" aria-label="Cierre de listas">' + cierres.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cfg.cierre_dias ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></section>" +
+      '<section class="tarj"><h2>Datos de cada invitado</h2><div class="campos">' +
+      sel("nombre", "Nombre", true) + sel("email", "Mail", true) + sel("dni", "DNI") + sel("celular", "Celular") + sel("responsable", "Adulto responsable") + "</div></section>" +
       '<button class="btn lleno" id="op-ok">Guardar</button><p class="error" id="op-err"></p>';
     var tocado = false;
     function reparto() {
       var n = parseInt($("#op-t").value, 10), k = parseInt($("#op-c").value, 10), el = $("#op-rep");
       if (!total || !n) { el.textContent = ""; return; }
-      if (!tocado) { k = Math.max(1, Math.min(100, Math.floor(total / n))); $("#op-c").value = k; }
+      if (!tocado) { k = Math.max(1, Math.floor(total / n)); $("#op-c").value = k; }
       var usa = n * k, sobra = total - usa;
       el.className = "reparto" + (sobra < 0 ? " mal" : "");
-      el.innerHTML = n + " organizadores × " + k + " entradas = <b>" + usa + "</b> de " + total +
-        (sobra > 0 ? " · quedan <b>" + sobra + "</b> sin asignar" : sobra < 0 ? " · <b>te pasás por " + (-sobra) + "</b>" : " · justo");
+      el.innerHTML = n + " × " + k + " = <b>" + usa + "</b> de " + total +
+        (sobra > 0 ? " · <b>" + sobra + "</b> sin asignar" : sobra < 0 ? " · <b>" + (-sobra) + " de más</b>" : "");
     }
     $("#op-t").addEventListener("input", function () { tocado = false; reparto(); });
     $("#op-c").addEventListener("input", function () { tocado = true; reparto(); });
-    tocado = !!cfg.tope_organizadores; reparto();
     c.addEventListener("click", function (e) {
-      var b = e.target.closest(".seg button"); if (!b) return; var g = b.parentNode;
+      var b = e.target.closest(".seg button"); if (!b || b.disabled) return; var g = b.parentNode;
       g.setAttribute("data-valor", b.getAttribute("data-v")); $$("button", g).forEach(function (x) { x.setAttribute("aria-checked", x === b); });
     });
+    $("#op-otros").addEventListener("change", function () { $("#op-org").classList.toggle("oculto", !this.checked); });
+    tocado = !!cfg.tope_organizadores; reparto();
     $("#op-ok").onclick = function () {
-      var campos = {}; $$("[data-campo]", c).forEach(function (s) { campos[s.getAttribute("data-campo")] = s.getAttribute("data-valor"); });
-      var t = $("#op-t").value.trim();
-      var oe = $("#op-oe").checked;
-      rpc("tk_a_config_evento", { p_espectaculo: E.id, p_cambios: { cupo_organizador: parseInt($("#op-c").value, 10), tope_organizadores: t ? parseInt(t, 10) : null, cierre_dias: parseInt($("#op-ci").value, 10), campos: campos } })
-        .then(function (r) {
-          if (!r.ok) return ($("#op-err").textContent = msg(r));
-          return (oe === (cfg.organizador_entra !== false) ? Promise.resolve({ ok: true }) : rpc("tk_a_organizador_entra", { p_espectaculo: E.id, p_si: oe })).then(function (r2) {
-            if (!r2.ok) return ($("#op-err").textContent = msg(r2));
+      var otros = $("#op-otros").checked, t = $("#op-t").value.trim(), oe = $("#op-oe").checked;
+      var err = function (r) { $("#op-err").textContent = msg(r); };
+      var paso1 = otros === otros0 ? Promise.resolve({ ok: true }) : rpc("tk_a_otros_organizadores", { p_espectaculo: E.id, p_si: otros });
+      paso1.then(function (r0) {
+        if (!r0.ok) return err(r0);
+        var campos = {}; $$("[data-campo]", c).forEach(function (g) { campos[g.getAttribute("data-campo")] = g.getAttribute("data-valor"); });
+        var cambios = { cierre_dias: parseInt($("#op-ci").value, 10), campos: campos };
+        if (otros) { cambios.cupo_organizador = parseInt($("#op-c").value, 10); cambios.tope_organizadores = t ? parseInt(t, 10) : null; }
+        return rpc("tk_a_config_evento", { p_espectaculo: E.id, p_cambios: cambios }).then(function (r) {
+          if (!r.ok) return err(r);
+          var oeAhora = otros0 === otros ? cfg.organizador_entra !== false : otros;   // al volver a «sí», a07 deja la opción en true
+          return (!otros || oe === oeAhora ? Promise.resolve({ ok: true }) : rpc("tk_a_organizador_entra", { p_espectaculo: E.id, p_si: oe })).then(function (r2) {
+            if (!r2.ok) return err(r2);
             toast("Guardado"); ir("/ev/" + E.id + "/publicar");
           });
         });
+      });
     };
   }
   function tPublicar(E, c) {
     var i = precio(E.cupo_total || 0), listo = !!(E.fecha && E.lugar && E.cupo_total);
-    var cfg = E.config, cp = cfg.campos || {}, falta = '<span class="falta">Falta completar</span>';
+    var cfg = E.config, falta = '<span class="falta">Falta completar</span>';
     var fila = function (k, v) { return '<div class="res-f"><span>' + k + "</span><b>" + v + "</b></div>"; };
     var bloque = function (t, tab, filas) { return '<div class="res-b"><div class="fila ent"><h3>' + t + '</h3><a href="/ev/' + E.id + "/" + tab + '" data-ir class="chico">Editar</a></div>' + filas + "</div>"; };
+    var cp = cfg.campos || {};
     var pedidos = ["Nombre", "mail"].concat([["dni", "DNI"], ["celular", "celular"], ["responsable", "adulto responsable"]].filter(function (x) { return cp[x[0]] && cp[x[0]] !== "no"; })
       .map(function (x) { return x[1] + (cp[x[0]] === "opcional" ? " (opcional)" : ""); }));
     c.innerHTML = '<section class="tarj"><h2>Resumen</h2>' +
@@ -2769,20 +2778,22 @@ var qrcode = function() {
         fila("Invitados en total", E.cupo_total ? E.cupo_total : falta) + (cfg.dress_code ? fila("Dress code", h(cfg.dress_code)) : "") +
         fila("Flyer", E.imagen_url ? '<img class="flyer" src="' + h(E.imagen_url) + '" alt="">' : '<span class="chico">Sin flyer (opcional)</span>')) +
       bloque("Entradas", "entradas",
+        fila("Otros organizadores", cfg.otros_organizadores === false ? "No" : "Sí") +
+        (cfg.otros_organizadores === false ? "" :
         fila("Organizadores", cfg.tope_organizadores || "Sin tope") +
         fila("Entradas por organizador", cfg.cupo_organizador) +
         fila("El organizador tiene entrada", cfg.organizador_entra !== false ? "Sí" : "No") +
-        (cfg.tope_organizadores && E.cupo_total ? fila("Sin asignar", Math.max(0, E.cupo_total - cfg.tope_organizadores * cfg.cupo_organizador)) : "") +
+        (cfg.tope_organizadores && E.cupo_total ? fila("Sin asignar", Math.max(0, E.cupo_total - cfg.tope_organizadores * cfg.cupo_organizador)) : "")) +
         fila("Cierre de listas", E.cierre ? h(dia(E.cierre)) + ' <span class="chico">(' + (cfg.cierre_dias === 0 ? "el mismo día" : -cfg.cierre_dias + (cfg.cierre_dias === -1 ? " día antes" : " días antes")) + ")</span>" : (cfg.cierre_dias === 0 ? "El mismo día" : -cfg.cierre_dias + " días antes")) +
         fila("Datos de cada invitado", h(pedidos.join(", ")))) + "</section>" +
       '<section class="tarj"><h2>Tu paquete</h2><table class="precios">' + ["Hasta 200 invitados", "De 201 a 400", "De 401 a 700", "Más de 700"].map(function (t, k) {
         return '<tr class="' + (k === i && E.cupo_total ? "act" : "") + '"><td>' + t + '</td><td style="text-align:right">' + pesos(PRECIOS[k][1]) + "</td></tr>"; }).join("") +
-      '</table><p class="chico">Pago único por evento. Incluye la lista de los organizadores, las entradas con QR por mail y el control en la puerta.</p></section>' +
+      '</table></section>' +
       (E.estado_pub === "publicado" ? '<p class="aviso ok">El evento está publicado: los organizadores ya se pueden anotar con el link.</p>' :
         E.estado_pub === "pagado" ? '<button class="btn lleno" id="pu-ok"' + (listo ? "" : " disabled") + ">Publicar</button>" :
         '<button class="btn lleno" disabled>Pagar ' + (E.cupo_total ? pesos(PRECIOS[i][1]) + " " : "") + "y publicar</button><p class=\"aviso\">El pago con Mercado Pago se habilita en la próxima etapa.</p>") +
       '<p class="error" id="pu-err"></p>';
-    if ($("#pu-ok")) $("#pu-ok").onclick = function () { rpc("tk_a_publicar", { p_espectaculo: E.id }).then(function (r) { if (!r.ok) return ($("#pu-err").textContent = msg(r)); toast("¡Publicado!"); ir("/ev/" + E.id + "/organizadores"); }); };
+    if ($("#pu-ok")) $("#pu-ok").onclick = function () { rpc("tk_a_publicar", { p_espectaculo: E.id }).then(function (r) { if (!r.ok) return ($("#pu-err").textContent = msg(r)); toast("Publicado"); ir(E.config.otros_organizadores === false ? "/o/" + E.id : "/ev/" + E.id + "/organizadores"); }); };
   }
 
   // ---------- inscripción del organizador ----------
@@ -2795,12 +2806,12 @@ var qrcode = function() {
         '<div class="fila" style="gap:14px;align-items:flex-start">' + (ev.imagen_url ? '<img class="flyer" src="' + h(ev.imagen_url) + '" alt="">' : "") +
         '<div class="col" style="gap:4px"><h1>' + h(ev.titulo) + '</h1><span class="sub">' + (ev.fecha ? h(fecha(ev.fecha)) : "") + (ev.lugar ? " · " + h(ev.lugar) : "") + "</span></div></div>");
       var cuerpo;
-      if (I.mi_estado === "aprobado") cuerpo = '<p class="aviso ok">¡Ya estás aprobado!</p><a class="btn lleno" href="/o/' + "" + '" id="in-ir">Ir a mi lista</a>';
-      else if (I.mi_estado === "pendiente") cuerpo = '<p class="aviso">Ya estás anotado como <b>' + h(I.mi_nombre) + "</b>. Falta que te aprueben; te va a llegar un aviso cuando puedas cargar a tus invitados.</p>";
-      else if (I.mi_estado === "rechazado") cuerpo = '<p class="aviso mal">Tu inscripción no fue aprobada. Si es un error, hablá con quien organiza.</p>';
-      else if (!I.abierta) cuerpo = '<p class="aviso mal">' + (I.motivo === "completo" ? "Ya no hay lugar para más organizadores." : "La inscripción todavía no está abierta.") + "</p>";
-      else if (!S) cuerpo = '<div class="col"><h2>Anotate como organizador</h2><p class="chico">Vas a poder invitar hasta ' + (ev.cupo_organizador || 6) + " personas (con tu entrada incluida). Primero entrá con tu cuenta:</p></div>" + formLogin();
-      else cuerpo = '<div class="tarj"><h2>Anotate como organizador</h2><p class="chico">Vas a poder invitar hasta ' + (ev.cupo_organizador || 6) + ' personas, con tu entrada incluida.</p><label>Tu nombre y apellido<input id="in-n" maxlength="80" autocomplete="name"></label><button class="btn lleno" id="in-ok">Anotarme</button><p class="error" id="in-err"></p></div>';
+      if (I.mi_estado === "aprobado") cuerpo = '<p class="aviso ok">Aprobado</p><a class="btn lleno" href="/o/' + "" + '" id="in-ir">Ir a mi lista</a>';
+      else if (I.mi_estado === "pendiente") cuerpo = '<p class="aviso"><b>' + h(I.mi_nombre) + "</b> · Pendiente de aprobación</p>";
+      else if (I.mi_estado === "rechazado") cuerpo = '<p class="aviso mal">Inscripción rechazada</p>';
+      else if (!I.abierta) cuerpo = '<p class="aviso mal">' + (I.motivo === "completo" ? "Sin lugar para más organizadores" : "Inscripción cerrada") + "</p>";
+      else if (!S) cuerpo = '<div class="col"><h2>Inscripción de organizadores</h2><div class="res-f"><span>Entradas por organizador</span><b>' + (ev.cupo_organizador || 6) + "</b></div></div>" + formLogin();
+      else cuerpo = '<div class="tarj"><h2>Inscripción de organizadores</h2><div class="res-f"><span>Entradas por organizador</span><b>' + (ev.cupo_organizador || 6) + '</b></div><label>Nombre y apellido<input id="in-n" maxlength="80" autocomplete="name"></label><button class="btn lleno" id="in-ok">Anotarme</button><p class="error" id="in-err"></p></div>';
       poner(top + '<main class="cont ang">' + cuerpo + "</main>");
       if (I.mi_estado === "aprobado") rpc("tk_a_yo").then(function (y) { var o = (y.organizador_en || []).filter(function (x) { return x.evento === ev.titulo && x.estado === "aprobado"; })[0]; if (o) $("#in-ir").setAttribute("href", "/o/" + o.espectaculo_id), $("#in-ir").setAttribute("data-ir", ""); });
       if (!I.mi_estado && I.abierta && !S) activarLogin(function () { vInscripcion(tok); });
@@ -2820,14 +2831,13 @@ var qrcode = function() {
       var top = cab(barraUsuario(["/", "Inicio"]) + '<div class="fila" style="gap:14px;align-items:flex-start">' + (E.imagen_url ? '<img class="flyer" src="' + h(E.imagen_url) + '" alt="">' : "") +
         '<div class="col" style="gap:4px"><h1>' + h(E.titulo) + '</h1><span class="sub">' + (E.fecha ? h(fecha(E.fecha)) : "") + (E.lugar ? " · " + h(E.lugar.nombre) : "") + "</span></div></div>");
       if (L.yo.estado !== "aprobado") return poner(top + '<main class="cont ang"><p class="aviso' + (L.yo.estado === "rechazado" ? " mal" : "") + '">' +
-        (L.yo.estado === "rechazado" ? "Tu inscripción no fue aprobada." : "Estás anotado como <b>" + h(L.yo.nombre) + "</b>. Cuando te aprueben vas a poder cargar a tus invitados.") + "</p></main>");
+        (L.yo.estado === "rechazado" ? "Inscripción rechazada" : "<b>" + h(L.yo.nombre) + "</b> · Pendiente de aprobación") + "</p></main>");
       var inv = L.invitados, pend = inv.filter(function (i) { return i.estado === "cargado"; }).length, lleno = L.usados >= L.cupo;
       var campo = function (k, t, tipo, extra) { var m = cp[k] || "no"; if (m === "no") return ""; return '<label>' + t + (m === "opcional" ? ' <span class="op">(opcional)</span>' : "") + '<input data-dato="' + k + '" ' + (tipo || "") + (extra || "") + "></label>"; };
       var resp = (cp.responsable || "no") === "no" ? "" : '<div class="dos"><label>Adulto responsable' + (cp.responsable === "opcional" ? ' <span class="op">(opcional)</span>' : "") + '<input data-dato="responsable_nombre" maxlength="80" placeholder="Nombre y apellido"></label>' +
         '<label>Teléfono del responsable<input data-dato="responsable_telefono" inputmode="tel" placeholder="11 5555-1234"></label></div>';
       var chip = { cargado: '<span class="chip">Sin enviar</span>', enviada: '<span class="chip ok">Enviada</span>', ingreso: '<span class="chip ok">Ingresó</span>' };
-      var cierreTxt = L.lista_cerrada ? (L.envio_cerrado ? "El evento ya empezó." : "La lista cerró. Todavía podés enviar las entradas que tengas cargadas.") :
-        "Podés cambiar la lista hasta el " + h(dia(L.cierre)) + ". Las entradas llegan por mail a cada invitado cuando las enviás.";
+      var cierreTxt = L.lista_cerrada ? (L.envio_cerrado ? "Evento en curso" : "Lista cerrada · envío habilitado") : "Cierre de lista: " + h(dia(L.cierre));
       poner(top + '<main class="cont ang">' +
         '<section class="col"><div class="fila ent"><b style="color:var(--vio)">Mis invitados</b><span style="font-family:Fredoka,Nunito,sans-serif;font-size:28px;font-weight:600">' + L.usados + ' <span style="font-size:16px;color:var(--gris)">de ' + L.cupo + "</span></span></div>" +
         '<div class="barra"><div style="width:' + Math.min(100, Math.round(L.usados * 100 / Math.max(1, L.cupo))) + '%"></div></div></section>' +
