@@ -2426,12 +2426,34 @@ var qrcode = function() {
       return fetch(SB + "/functions/v1/" + nombre, { method: "POST", headers: { apikey: ANON, Authorization: "Bearer " + (t || ANON), "Content-Type": "application/json" }, body: JSON.stringify(body) });
     }).then(function (r) { return r.json().catch(function () { return { ok: false, error: "red" }; }); }).catch(function () { return { ok: false, error: "red" }; });
   }
-  function subir(prod, archivo) {
+  function subir(prod, archivo, conVista) {
     var ext = (archivo.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5);
     var ruta = prod + "/" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7) + "." + ext;
-    return token().then(function (t) {
-      return fetch(SB + "/storage/v1/object/tk-imagenes/" + ruta, { method: "POST", headers: { apikey: ANON, Authorization: "Bearer " + t, "Content-Type": archivo.type, "x-upsert": "false" }, body: archivo });
-    }).then(function (r) { return r.ok ? SB + "/storage/v1/object/public/tk-imagenes/" + ruta : null; }).catch(function () { return null; });
+    var tok;
+    var mandar = function (r, cuerpo, tipo) { return fetch(SB + "/storage/v1/object/tk-imagenes/" + r, { method: "POST", headers: { apikey: ANON, Authorization: "Bearer " + tok, "Content-Type": tipo, "x-upsert": "true" }, body: cuerpo }); };
+    return token().then(function (t) { tok = t; return mandar(ruta, archivo, archivo.type); })
+      .then(function (r) {
+        if (!r.ok) return null;
+        var url = SB + "/storage/v1/object/public/tk-imagenes/" + ruta;
+        if (!conVista) return url;
+        // copia chica para la vista previa de WhatsApp (descarta imágenes de más de ~300 KB): JPG de 600 px, mismo nombre + «-og.jpg»
+        return reducir(archivo, 600, 0.8).then(function (b) { return b ? mandar(ruta.replace(/\.[^.]+$/, "-og.jpg"), b, "image/jpeg") : null; })
+          .then(function () { return url; }, function () { return url; });
+      }).catch(function () { return null; });
+  }
+  function reducir(archivo, ancho, calidad) {
+    return new Promise(function (ok) {
+      var img = new Image(), u = URL.createObjectURL(archivo);
+      img.onload = function () {
+        var w = Math.min(ancho, img.naturalWidth), hh = Math.round(img.naturalHeight * w / img.naturalWidth);
+        var cv = document.createElement("canvas"); cv.width = w; cv.height = hh;
+        var cx = cv.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, w, hh); cx.drawImage(img, 0, 0, w, hh);
+        URL.revokeObjectURL(u);
+        cv.toBlob(function (b) { ok(b); }, "image/jpeg", calidad);
+      };
+      img.onerror = function () { URL.revokeObjectURL(u); ok(null); };
+      img.src = u;
+    });
   }
 
   // ---------- navegación ----------
@@ -2732,8 +2754,8 @@ var qrcode = function() {
       if (!E.ok) return poner(cab(barraUsuario(["/inicio", "Inicio"])) + '<main class="cont"><p class="aviso mal">' + h(msg(E)) + "</p></main>");
       var duena = E.rol === "duena";
       var modo = E.config.modo, solo = modo ? modo === "yo" : E.config.otros_organizadores === false;
-      var tabs = duena ? [["datos", "1 · Datos"], ["entradas", "2 · Entradas"], ["publicar", "3 · Activar"]].concat(solo ? [["invitados", "Invitados", "/o/" + id]] :
-        modo ? [["invitados", "Mis invitados", "/o/" + id], ["organizadores", "Organizadores"]] : [["organizadores", "Organizadores"]]) : [["organizadores", "Organizadores"]];
+      var tabs = duena ? [["datos", "1 · Datos"], ["entradas", "2 · Entradas"], ["publicar", "3 · Activar"]].concat(solo ? [["invitados", "Invitados"]] :
+        modo ? [["invitados", "Mis invitados"], ["organizadores", "Organizadores"]] : [["organizadores", "Organizadores"]]) : [["organizadores", "Organizadores"]];   // v0.8.2: la lista de quien creó el evento es una pestaña más
       if (tab === "opciones") tab = "entradas";
       if (!tabs.some(function (t) { return t[0] === tab; })) tab = duena && completo(E, "datos") && completo(E, "entradas") ? "publicar" : tabs[0][0];   // con Datos y Entradas completos, se abre en Publicar
       var s = E.seguimiento;
@@ -2742,9 +2764,9 @@ var qrcode = function() {
         '<div class="fila ev-fila">' + (E.imagen_url ? '<img class="flyer ev" src="' + h(E.imagen_url) + '" alt="">' : "") +
         '<div class="col ev-tit est-borde-' + (ESTADOS[est] || ESTADOS.borrador)[1] + '">' + estadoTxt(E) + "<h1>" + h(E.titulo) + '</h1><span class="sub">' + (E.fecha ? h(fechaR(E.fecha, E.hasta)) + (E.lugar ? " · " + h(E.lugar.nombre) : "") : "Sin fecha") + "</span></div></div>" +
         (E.estado_pub !== "publicado" ? "" : '<div class="nums">' + (solo ? "" : "<div><b>" + s.organizadores + "</b><span>organizadores</span></div><div><b>" + s.pendientes + "</b><span>por aprobar</span></div>") + "<div><b>" + (s.cargados + s.enviados) + (E.cupo_total ? '<small style="font-size:14px;color:#B3A6BC"> / ' + E.cupo_total + "</small>" : "") + "</b><span>invitados</span></div><div><b>" + s.enviados + "</b><span>entradas enviadas</span></div><div><b>" + s.ingresos + "</b><span>ingresaron</span></div></div>") +
-        '<nav class="tabs">' + tabs.map(function (t) { return '<a href="' + (t[2] || "/ev/" + id + "/" + t[0]) + '" data-ir class="' + (t[0] === tab ? "act" : "") + '">' + t[1] + avance(E, t[0]) + "</a>"; }).join("") + "</nav>") +
-        '<main class="cont" id="ev-cuerpo"></main>');
-      ({ datos: tDatos, organizadores: tOrganizadores, entradas: tOpciones, publicar: tPublicar })[tab](E, $("#ev-cuerpo"));
+        '<nav class="tabs">' + tabs.map(function (t) { return '<a href="' + (t[2] || "/ev/" + id + "/" + t[0]) + '" data-ir class="' + (t[0] === tab ? "act" : "") + '">' + t[1] + avance(E, t[0]) + "</a>"; }).join("") + "</nav>", tab === "invitados") +
+        '<main class="cont' + (tab === "invitados" ? " lista-ancha" : "") + '" id="ev-cuerpo"></main>');
+      ({ datos: tDatos, organizadores: tOrganizadores, entradas: tOpciones, publicar: tPublicar, invitados: function (E, c) { vMiLista(E.id, c); } })[tab](E, $("#ev-cuerpo"));
     });
   }
   function avance(E, tab) {   // ✓ si el paso tiene lo necesario para publicar; punto amarillo si falta algo
@@ -2779,7 +2801,7 @@ var qrcode = function() {
       var f = this.files[0]; if (!f) return;
       if (f.size > 10 * 1024 * 1024) return toast("La imagen pesa más de 10 MB.");
       toast("Subiendo imagen…");
-      subir(E.productora.id, f).then(function (u) {
+      subir(E.productora.id, f, true).then(function (u) {   // el flyer sube con su copia chica para WhatsApp
         if (!u) return toast("No se pudo subir la imagen.");
         rpc("tk_a_config_evento", { p_espectaculo: E.id, p_cambios: { imagen_url: u } }).then(function (r) { if (!r.ok) return toast(msg(r)); toast("Flyer actualizado"); flyer(u); });
       });
@@ -3043,14 +3065,18 @@ var qrcode = function() {
   }
 
   // ---------- organizador: mi lista ----------
-  function vMiLista(ev) {
-    cargando();
+  function vMiLista(ev, cont) {   // cont: dentro del evento (pestaña «Mis invitados» de quien lo creó), sin encabezado propio
+    var ponerL = cont ? function (html) {   // en la pestaña: solo el cuerpo, sin encabezado ni <main>
+      var m = html.indexOf("<main"); var cuerpo = m >= 0 ? html.slice(html.indexOf(">", m) + 1).replace(/<\/main>\s*$/, "") : html;
+      cont.innerHTML = cuerpo;
+    } : poner;
+    if (!cont) cargando();
     rpc("tk_a_mi_lista", { p_espectaculo: ev }).then(function (L) {
-      if (!L.ok) return poner(cab(barraUsuario(["/inicio", "Inicio"])) + '<main class="cont ang"><p class="aviso mal">' + h(L.error === "no_inscripto" ? "No estás anotado como organizador de este evento." : msg(L)) + "</p></main>");
+      if (!L.ok) return ponerL(cab(barraUsuario(["/inicio", "Inicio"])) + '<main class="cont ang"><p class="aviso mal">' + h(L.error === "no_inscripto" ? "No estás anotado como organizador de este evento." : msg(L)) + "</p></main>");
       var E = L.evento, cp = L.campos || {};
       var top = cabEv(E.imagen_url, barraUsuario(["/inicio", "Inicio"]) + '<div class="fila ev-fila">' + (E.imagen_url ? '<img class="flyer ev" src="' + h(E.imagen_url) + '" alt="">' : "") +
         '<div class="col" style="gap:4px"><h1>' + h(pub(E)) + '</h1><span class="sub">' + (E.fecha ? h(fecha(E.fecha)) : "") + (E.lugar ? " · " + h(E.lugar.nombre) : "") + "</span></div></div>", true);
-      if (L.yo.estado !== "aprobado") return poner(top + '<main class="cont ang"><p class="aviso' + (L.yo.estado === "rechazado" ? " mal" : "") + '">' +
+      if (L.yo.estado !== "aprobado") return ponerL(top + '<main class="cont ang"><p class="aviso' + (L.yo.estado === "rechazado" ? " mal" : "") + '">' +
         (L.yo.estado === "rechazado" ? "Inscripción rechazada" : "<b>" + h(L.yo.nombre) + "</b> · Pendiente de aprobación") + "</p></main>");
       var inv = L.invitados, pend = inv.filter(function (i) { return i.estado === "cargado"; }).length, lleno = L.usados >= L.cupo;
       var enviadas = inv.filter(function (i) { return i.estado === "enviada" || i.estado === "ingreso"; }).length;
@@ -3064,7 +3090,7 @@ var qrcode = function() {
       var esIos = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
       var cierreTxt = L.lista_cerrada ? (L.envio_cerrado ? "Evento en curso" : "Lista cerrada · envío habilitado") : "Cierre de lista: " + h(dia(L.cierre));
       var kpi = function (n, t, c) { return '<div class="kpi ' + c + '"><b>' + n + "</b><span>" + t + "</span></div>"; };
-      poner(top + '<main class="cont lista-ancha">' +
+      ponerL(top + '<main class="cont lista-ancha">' +
         '<div class="kpis">' + kpi(L.cupo, "entradas", "") + kpi(enviadas, "enviadas", "env") + kpi(pend, sinEnv.toLowerCase(), "pen") + kpi(Math.max(0, L.cupo - L.usados), "disponibles", "dis") + "</div>" +
         (!L.lista_cerrada && !lleno ? '<section class="tarj" id="ag">' + (agenda ? '<button class="agenda" id="ag-agenda" type="button">+ Elegir de mis contactos</button>'
           : esIos ? '<div class="agenda off">+ Elegir de mis contactos <span class="info tip-largo" tabindex="0" id="ag-ios" aria-label="Cómo activarlo en iPhone" data-tip="iPhone: Ajustes › Apps › Safari › Avanzado › Cambios de función › Contact Picker API (activar) · cerrar Safari y volver a abrir">i</span></div>' : "") + '<div class="alta">' +
@@ -3144,7 +3170,7 @@ var qrcode = function() {
         var b = this; b.disabled = true;
         rpc("tk_a_invitado_agregar", { p_espectaculo: ev, p_datos: d }).then(function (r) {
           b.disabled = false;
-          if (r.ok) { toast("Agregado"); return vMiLista(ev); }
+          if (r.ok) { toast("Agregado"); return vMiLista(ev, cont); }
           var t = msg(r);
           if (r.error === "ya_invitado") {   // decir qué dato está repetido y con quién (si está en esta lista)
             var dni = String(d.dni || "").replace(/\D/g, ""), mail = String(d.email || "").toLowerCase();
@@ -3172,7 +3198,7 @@ var qrcode = function() {
                 box.innerHTML = '<div class="res-f"><span>Cargados</span><b>' + ok + "</b></div>" + (errs.length ? '<div class="res-f"><span>Con error</span><b>' + errs.length + "</b></div>" +
                   '<ul class="imp-err">' + errs.map(function (e) { return "<li>Fila " + e[0] + ": " + h(e[1]) + "</li>"; }).join("") + "</ul>" : "") +
                   '<button class="btn sec" id="imp-fin">Ver lista</button>';
-                $("#imp-fin").onclick = function () { vMiLista(ev); };
+                $("#imp-fin").onclick = function () { vMiLista(ev, cont); };
                 return;
               }
               var x = r.filas[k++]; b.textContent = "Cargando " + k + " de " + r.filas.length + "…";
@@ -3213,7 +3239,7 @@ var qrcode = function() {
       var cola = [], enCola = 0;
       function proxWa() {
         var x = inv.filter(function (i) { return i.id === cola[enCola]; })[0];
-        if (!x) { $("#wa-barra").classList.add("oculto"); return vMiLista(ev); }
+        if (!x) { $("#wa-barra").classList.add("oculto"); return vMiLista(ev, cont); }
         $("#wa-prox").textContent = (enCola + 1) + " de " + cola.length + " · " + nom(x);
       }
       if ($("#env-wa")) $("#env-wa").onclick = function () {
@@ -3224,14 +3250,14 @@ var qrcode = function() {
         var id = cola[enCola]; if (!id) return; var w = window.open("", "_blank");
         enviarWa(id, w).then(function () { enCola++; pintarLista(); proxWa(); });
       };
-      if ($("#wa-fin")) $("#wa-fin").onclick = function () { vMiLista(ev); };
+      if ($("#wa-fin")) $("#wa-fin").onclick = function () { vMiLista(ev, cont); };
       if ($("#env")) $("#env").onclick = function () {
         var b = this; b.disabled = true; b.textContent = "Enviando…";
         rpc("tk_a_invitado_enviar", { p_espectaculo: ev, p_ids: null }).then(function (r) {
-          if (!r.ok) { b.disabled = false; toast(msg(r)); return vMiLista(ev); }
+          if (!r.ok) { b.disabled = false; toast(msg(r)); return vMiLista(ev, cont); }
           funcion("tk-a-mail", { evento: ev }).then(function (m) {
             toast(m.ok ? (m.enviados ? "Listo: " + m.enviados + (m.enviados === 1 ? " mail enviado" : " mails enviados") : "Entradas listas") : "Entradas listas, pero los mails fallaron: " + msg(m));
-            vMiLista(ev);
+            vMiLista(ev, cont);
           });
         });
       };
@@ -3240,17 +3266,17 @@ var qrcode = function() {
         if (e.target.closest("[data-quitar]")) {
           var yaEnviada = !!it.querySelector(".st.env");
           if (!confirm("¿Quitar a " + it.getAttribute("data-nom") + "?" + (yaEnviada ? " Le llega un mail avisando que la entrada ya no es válida." : ""))) return;
-          var quitar = function (aviso) { rpc("tk_a_invitado_quitar", { p_espectaculo: ev, p_compra: id }).then(function (r) { if (!r.ok) toast(msg(r)); else toast(aviso ? "Quitado · aviso enviado" : "Quitado"); vMiLista(ev); }); };
+          var quitar = function (aviso) { rpc("tk_a_invitado_quitar", { p_espectaculo: ev, p_compra: id }).then(function (r) { if (!r.ok) toast(msg(r)); else toast(aviso ? "Quitado · aviso enviado" : "Quitado"); vMiLista(ev, cont); }); };
           if (!yaEnviada) quitar(false);
           else funcion("tk-a-mail", { evento: ev, ids: [id], anulada: true }).then(function (m) { quitar(m.ok && m.enviados > 0); }, function () { quitar(false); });
         }
         if (e.target.closest("[data-ver]")) rpc("tk_a_link_invitado", { p_espectaculo: ev, p_compra: id }).then(function (r) { if (!r.ok) return toast(msg(r)); ir("/e/" + r.link); });
-        if (e.target.closest("[data-wa-enviar]")) { var w0 = window.open("", "_blank"); enviarWa(id, w0).then(function (ok) { if (ok) vMiLista(ev); }); }
+        if (e.target.closest("[data-wa-enviar]")) { var w0 = window.open("", "_blank"); enviarWa(id, w0).then(function (ok) { if (ok) vMiLista(ev, cont); }); }
         if (e.target.closest("[data-enviar]")) {
           var bt = e.target.closest("[data-enviar]"); bt.disabled = true;
           rpc("tk_a_invitado_enviar", { p_espectaculo: ev, p_ids: [id] }).then(function (r) {
-            if (!r.ok) { toast(msg(r)); return vMiLista(ev); }
-            funcion("tk-a-mail", { evento: ev, ids: [id] }).then(function (m) { toast(m.ok && m.enviados ? "Entrada enviada" : m.ok ? "Entrada lista" : "Entrada lista, pero el mail falló: " + msg(m)); vMiLista(ev); });
+            if (!r.ok) { toast(msg(r)); return vMiLista(ev, cont); }
+            funcion("tk-a-mail", { evento: ev, ids: [id] }).then(function (m) { toast(m.ok && m.enviados ? "Entrada enviada" : m.ok ? "Entrada lista" : "Entrada lista, pero el mail falló: " + msg(m)); vMiLista(ev, cont); });
           });
         }
         if (e.target.closest("[data-mail]")) funcion("tk-a-mail", { evento: ev, ids: [id] }).then(function (m) { toast(m.ok && m.enviados ? "Mail reenviado" : msg(m)); });
