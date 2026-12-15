@@ -1,0 +1,43 @@
+// Vista previa del link de inscripción de organizadores (WhatsApp y otras apps leen las etiquetas og:).
+// Vercel envía /i/<token> acá (vercel.json); se devuelve la misma app con el título, la fecha, el lugar y el flyer del evento.
+const SB = "https://zvvcodeqfscqvunogppg.supabase.co", ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inp2dmNvZGVxZnNjcXZ1bm9ncHBnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA1NTgxMTksImV4cCI6MjA5NjEzNDExOX0.CrmSFILnBGoLcpzMW9QeAI_QUqbxwRWB-CTdB4Au11Y";
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const DIAS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+function fechaLarga(iso) {   // hora de Argentina (UTC−3)
+  const d = new Date(new Date(iso).getTime() - 3 * 3600e3);
+  const m = d.getUTCMinutes();
+  return `${DIAS[d.getUTCDay()]} ${d.getUTCDate()} de ${MESES[d.getUTCMonth()]} · ${d.getUTCHours()}${m ? ":" + String(m).padStart(2, "0") : ""} h`;
+}
+module.exports = async (req, res) => {
+  const t = String((req.query && req.query.t) || "").replace(/[^a-zA-Z0-9]/g, "").slice(0, 64);
+  const host = req.headers.host;
+  let html = "";
+  try { html = await (await fetch(`https://${host}/index.html`)).text(); } catch (e) {}
+  let ev = null;
+  if (t) {
+    try {
+      const r = await fetch(`${SB}/rest/v1/rpc/tk_a_inscripcion_info`, {
+        method: "POST",
+        headers: { apikey: ANON, Authorization: `Bearer ${ANON}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ p_token: t }),
+      });
+      const j = await r.json();
+      if (j && j.ok) ev = j.evento;
+    } catch (e) {}
+  }
+  if (ev && html) {
+    const titulo = ev.titulo || "Taqui";
+    const datos = [ev.fecha ? fechaLarga(ev.fecha) : "", ev.lugar || ""].filter(Boolean).join(" · ");
+    const desc = (datos ? datos + ". " : "") + (ev.productora ? `Te invita ${ev.productora} a organizar.` : "Te invitan a organizar: anotate para cargar a tus invitados.");
+    const meta = `<meta property="og:type" content="website"><meta property="og:site_name" content="Taqui"><meta property="og:title" content="${esc(titulo)}">` +
+      `<meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="https://${esc(host)}/i/${t}">` +
+      (ev.imagen_url ? `<meta property="og:image" content="${esc(ev.imagen_url)}"><meta name="twitter:card" content="summary_large_image">` : "");
+    html = html.replace(/<title>[^<]*<\/title>/, `<title>${esc(titulo)} · Taqui</title>`)
+      .replace(/<meta name="description"[^>]*>/, `<meta name="description" content="${esc(desc)}">`)
+      .replace("</head>", meta + "</head>");
+  }
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("Cache-Control", "public, max-age=0, s-maxage=300");
+  res.status(200).send(html || "<!doctype html><title>Taqui</title>");
+};
