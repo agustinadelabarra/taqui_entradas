@@ -2701,6 +2701,15 @@ var qrcode = function() {
   var PRECIOS = [[200, 167000], [400, 251000], [700, 334000], [1e9, 418000]];   // USD 100/150/200/250 · pesos redondeados a $1.000
   function precio(n) { for (var i = 0; i < PRECIOS.length; i++) if (n <= PRECIOS[i][0]) return i; return 3; }
   function pesos(n) { return "$" + Math.round(n).toLocaleString("es-AR"); }
+  function mensajeOrg(E, link) {   // invitación a organizar: el mismo texto para «Copiar» y «Compartir por WhatsApp»
+    var cfg = E.config, l = E.lugar || {};
+    return ["Hola, te sumo para organizar *" + pub(E) + "*.",
+      [E.fecha ? fecha(E.fecha) : "", l.nombre || ""].filter(Boolean).join(" · "),
+      "Vas a poder cargar a tus invitados y mandarles la entrada por " + (cfg.envio === "mail" ? "mail" : "WhatsApp") + "." +
+        (cfg.modo === "cada_uno" && cfg.cupo_organizador ? " Tenés " + cfg.cupo_organizador + " entradas." : ""),
+      "Anotate acá: " + link,
+      "Te invita " + (E.productora && E.productora.nombre ? E.productora.nombre + ", con Taqui." : "Taqui.")].filter(Boolean).join("\n");
+  }
   function pagarMp(ev, invitados, volver, mal, cupon) {   // a17: crea el pago y va al Checkout de Mercado Pago (a18: con cupón; si cubre todo, se activa ya)
     funcion("tk-a-pago", { accion: "iniciar", evento: ev, invitados: invitados || null, volver: volver || "publicar", cupon: cupon || null }).then(function (r) {
       if (r.ok && r.activado) { toast("Activado"); return vEvento(ev, "publicar"); }
@@ -2821,9 +2830,9 @@ var qrcode = function() {
     }
     c.innerHTML = '<section class="tarj" id="o-rep"></section><section class="tarj"><h2>Link para los organizadores</h2>' + (E.estado_pub !== "publicado" ? '<p class="aviso">Activo al publicar</p>' : "") +
       '<div class="copiar"><input readonly value="' + h(link) + '" id="o-l"><button class="btn sec chico" id="o-cp">Copiar</button></div>' +
-      '<a class="btn wa" target="_blank" rel="noopener" href="' + h(waUrl("", "Anotate como organizador de " + pub(E) + " para cargar a tus invitados: " + link)) + '">Compartir por WhatsApp</a></section>' +
+      '<a class="btn wa" target="_blank" rel="noopener" href="' + h(waUrl("", mensajeOrg(E, link))) + '">Compartir por WhatsApp</a></section>' +
       '<section class="tarj"><div class="fila ent"><h2>Organizadores</h2><button class="btn sec chico oculto" id="o-todos"></button></div><div class="lista" id="o-lista"><div class="vacio">Cargando…</div></div></section>';
-    $("#o-cp").onclick = function () { var i = $("#o-l"); i.select(); (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(function () { toast("Link copiado"); }, function () { document.execCommand("copy"); toast("Link copiado"); }); };
+    $("#o-cp").onclick = function () { var i = $("#o-l"); i.select(); (navigator.clipboard ? navigator.clipboard.writeText(mensajeOrg(E, link)) : Promise.reject()).then(function () { toast("Mensaje copiado"); }, function () { document.execCommand("copy"); toast("Link copiado"); }); };
     var duena = E.rol === "duena";
     function cargar() {
       rpc("tk_a_organizadores", { p_espectaculo: E.id }).then(function (r) {
@@ -3012,8 +3021,8 @@ var qrcode = function() {
     rpc("tk_a_inscripcion_info", { p_token: tok }).then(function (I) {
       if (!I.ok) return poner(cab('<span class="marca">' + logoTaqui() + '</span>') + '<main class="cont ang"><p class="aviso mal">' + h(msg(I)) + "</p></main>");
       var ev = I.evento;
-      var top = cab('<div class="fila ent"><span class="marca">' + (ev.productora ? h(ev.productora) : logoTaqui()) + "</span>" + (S ? '<button class="btn txt" style="color:#D8CCE2" data-salir>Salir</button>' : "") + "</div>" +
-        '<div class="fila" style="gap:14px;align-items:flex-start">' + (ev.imagen_url ? '<img class="flyer" src="' + h(ev.imagen_url) + '" alt="">' : "") +
+      var top = cabEv(ev.imagen_url, '<div class="fila ent"><span class="marca">' + (ev.productora ? h(ev.productora) : logoTaqui()) + "</span>" + (S ? '<button class="btn txt" style="color:#D8CCE2" data-salir>Salir</button>' : "") + "</div>" +
+        '<div class="fila ev-fila">' + (ev.imagen_url ? '<img class="flyer ev" src="' + h(ev.imagen_url) + '" alt="">' : "") +
         '<div class="col" style="gap:4px"><h1>' + h(pub(ev)) + '</h1><span class="sub">' + (ev.fecha ? h(fecha(ev.fecha)) : "") + (ev.lugar ? " · " + h(ev.lugar) : "") + "</span></div></div>");
       var cuerpo;
       if (I.mi_estado === "aprobado") cuerpo = '<p class="aviso ok">Aprobado</p><a class="btn lleno" href="/o/' + "" + '" id="in-ir">Ir a mi lista</a>';
@@ -3339,8 +3348,10 @@ var qrcode = function() {
       }
       var E = R.evento, en = R.entrada, off = R.ahora - Date.now();
       var dir = [E.lugar && E.lugar.nombre, E.lugar && E.lugar.direccion].filter(Boolean).join(", ");
-      var hero = E.imagen_url ? '<div class="hero-fly" style="background-image:url(\'' + h(E.imagen_url) + '\')"><img src="' + h(E.imagen_url) + '" alt=""></div>' : "";   // flyer grande arriba, sobre su propia imagen difuminada
-      var top = '<div class="ent-top">' + hero + cab('<div class="col" style="gap:3px">' + (E.productora ? '<span class="chico" style="text-transform:uppercase;letter-spacing:.04em">' + h(E.productora) + "</span>" : "") + "<h1>" + h(pub(E)) + '</h1><span class="sub">' + h(fechaR(E.fecha, E.hasta)) + "</span></div>") + "</div>";   // celular: flyer arriba de los datos; PC: al lado
+      // opción A (14/12): flyer con reborde blanco sobre su imagen difuminada, alineado con la columna; en el celular, arriba y centrado
+      var top = cabEv(E.imagen_url, '<div class="fila ev-fila ent-fila">' + (E.imagen_url ? '<img class="flyer ent" src="' + h(E.imagen_url) + '" alt="">' : "") +
+        '<div class="col" style="gap:4px">' + (E.productora ? '<span class="chico" style="text-transform:uppercase;letter-spacing:.04em;color:#D8CCE2">' + h(E.productora) + "</span>" : "") +
+        "<h1>" + h(pub(E)) + '</h1><span class="sub">' + h(fechaR(E.fecha, E.hasta)) + "</span></div></div>");
       var principal;
       if (en.ingreso_at) principal = '<div class="estado" style="background:#E6F4EC"><div class="ic" style="background:#1F8A4C">✓</div><div class="col" style="gap:4px"><b>Ya ingresaste</b><span class="chico">' + h(fecha(en.ingreso_at)) + ". ¡Que lo disfrutes!</span></div></div>";
       else if (R.terminado) principal = '<div class="estado" style="background:#EEE8F2"><div class="ic" style="background:#6B5A77">i</div><div class="col" style="gap:4px"><b>El evento ya terminó</b><span class="chico">Gracias por venir.</span></div></div>';

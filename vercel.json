@@ -38,7 +38,11 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!app\\.js$).*)",
+      "source": "/i/:t",
+      "destination": "/api/i?t=:t"
+    },
+    {
+      "source": "/((?!app\\.js$|api/).*)",
       "destination": "/index.html"
     }
   ]
