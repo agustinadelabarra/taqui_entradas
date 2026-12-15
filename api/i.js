@@ -26,6 +26,10 @@ module.exports = async (req, res) => {
       if (j && j.ok) ev = j.evento;
     } catch (e) {}
   }
+  if (ev && ev.imagen_url) {   // WhatsApp no muestra imágenes de más de ~300 KB: si el flyer tiene su copia chica («-og.jpg»), va esa
+    const og = String(ev.imagen_url).replace(/\.[a-z0-9]+$/i, "-og.jpg");
+    try { const r = await fetch(og, { method: "HEAD" }); if (r.ok) ev.imagen_url = og; } catch (e) {}
+  }
   if (ev && html) {
     const titulo = ev.titulo || "Taqui";
     const datos = [ev.fecha ? fechaLarga(ev.fecha) : "", ev.lugar || ""].filter(Boolean).join(" · ");
