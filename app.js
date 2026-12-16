@@ -2755,7 +2755,7 @@ var qrcode = function() {
       var duena = E.rol === "duena";
       var modo = E.config.modo, solo = modo ? modo === "yo" : E.config.otros_organizadores === false;
       var tabs = duena ? [["datos", "1 · Datos"], ["entradas", "2 · Entradas"], ["publicar", "3 · Activar"]].concat(solo ? [["invitados", "Invitados"]] :
-        modo ? [["invitados", "Mis invitados"], ["organizadores", "Organizadores"]] : [["organizadores", "Organizadores"]]) : [["organizadores", "Organizadores"]];   // v0.8.2: la lista de quien creó el evento es una pestaña más
+        modo ? [["invitados", "Invitados"], ["organizadores", "Organizadores"]] : [["organizadores", "Organizadores"]]) : [["organizadores", "Organizadores"]];   // v0.8.2: la lista de quien creó el evento es una pestaña más
       if (tab === "opciones") tab = "entradas";
       if (!tabs.some(function (t) { return t[0] === tab; })) tab = duena && completo(E, "datos") && completo(E, "entradas") ? "publicar" : tabs[0][0];   // con Datos y Entradas completos, se abre en Publicar
       var s = E.seguimiento;
@@ -2763,7 +2763,7 @@ var qrcode = function() {
       poner(cabEv(E.imagen_url, barraUsuario(E.productora.oculta ? ["/inicio", "Inicio"] : ["/p/" + E.productora.id, E.productora.nombre], E.productora.oculta ? null : E.productora.logo_url) +
         '<div class="fila ev-fila">' + (E.imagen_url ? '<img class="flyer ev" src="' + h(E.imagen_url) + '" alt="">' : "") +
         '<div class="col ev-tit est-borde-' + (ESTADOS[est] || ESTADOS.borrador)[1] + '">' + estadoTxt(E) + "<h1>" + h(E.titulo) + '</h1><span class="sub">' + (E.fecha ? h(fechaR(E.fecha, E.hasta)) + (E.lugar ? " · " + h(E.lugar.nombre) : "") : "Sin fecha") + "</span></div></div>" +
-        (E.estado_pub !== "publicado" ? "" : '<div class="nums">' + (solo ? "" : "<div><b>" + s.organizadores + "</b><span>organizadores</span></div><div><b>" + s.pendientes + "</b><span>por aprobar</span></div>") + "<div><b>" + (s.cargados + s.enviados) + (E.cupo_total ? '<small style="font-size:14px;color:#B3A6BC"> / ' + E.cupo_total + "</small>" : "") + "</b><span>invitados</span></div><div><b>" + s.enviados + "</b><span>entradas enviadas</span></div><div><b>" + s.ingresos + "</b><span>ingresaron</span></div></div>") +
+        (E.estado_pub !== "publicado" || solo || !s.pendientes ? "" : '<div class="nums"><a href="/ev/' + id + '/organizadores" data-ir><b>' + s.pendientes + "</b><span>por aprobar</span></a></div>") +   // v0.9: los números del evento están en Invitados; acá solo el aviso de organizadores esperando
         '<nav class="tabs">' + tabs.map(function (t) { return '<a href="' + (t[2] || "/ev/" + id + "/" + t[0]) + '" data-ir class="' + (t[0] === tab ? "act" : "") + '">' + t[1] + avance(E, t[0]) + "</a>"; }).join("") + "</nav>", tab === "invitados") +
         '<main class="cont' + (tab === "invitados" ? " lista-ancha" : "") + '" id="ev-cuerpo"></main>');
       ({ datos: tDatos, organizadores: tOrganizadores, entradas: tOpciones, publicar: tPublicar, invitados: function (E, c) { vMiLista(E.id, c); } })[tab](E, $("#ev-cuerpo"));
@@ -2866,8 +2866,9 @@ var qrcode = function() {
         if (modo) {
           var otros = activos.filter(function (o) { return !o.creador; }), yo = L.filter(function (o) { return o.creador; })[0];
           var cargTot = activos.reduce(function (a, o) { return a + o.cargados; }, 0), num = function (b, t, col) { return "<div><b" + (col ? ' style="color:' + col + '"' : "") + ">" + b + '</b><span style="color:var(--gris)">' + t + "</span></div>"; };
-          $("#o-rep").innerHTML = '<h2>Entradas</h2><div class="nums" style="color:var(--osc)">' + num(E.cupo_total || 0, "en total") +
-            (comun ? num(cargTot, "invitados cargados") + num(Math.max(0, (E.cupo_total || 0) - cargTot), "disponibles") :
+          $("#o-rep").classList.toggle("oculto", comun);   // v0.9: entre varios los números están en Invitados
+          $("#o-rep").innerHTML = comun ? "" : '<h2>Entradas</h2><div class="nums" style="color:var(--osc)">' + num(E.cupo_total || 0, "en total") +
+            (comun ? "" :
               num(otros.reduce(function (a, o) { return a + o.cupo; }, 0), "asignadas a " + otros.length + (otros.length === 1 ? " persona" : " personas")) + num(yo ? yo.cupo : 0, "para vos")) + "</div>";
           aprob = []; extra = 0;
         }
@@ -2880,35 +2881,29 @@ var qrcode = function() {
             .then(function (rs) { var mal = rs.filter(function (x) { return !x.ok; }); toast(mal.length ? msg(mal[0]) : "Entradas repartidas"); cargar(); });
         };
         $("#o-todos").textContent = "Aprobar todos (" + pend + ")"; $("#o-todos").classList.toggle("oculto", pend < 2);
-        var tot = { cupo: 0, env: 0, pen: 0, ing: 0, disp: 0 };
-        var fila = function (o) {
-          var ap = o.estado === "aprobado", disp = comun ? "–" : Math.max(0, o.cupo - o.cargados), n = function (v, c) { return '<td class="num' + (c ? " " + c : "") + '">' + (ap ? v : "–") + "</td>"; };
-          var ent = comun ? o.cargados : o.cupo;
-          if (ap) { tot.cupo += ent; tot.env += o.enviadas || 0; tot.pen += o.sin_enviar || 0; tot.ing += o.ingresaron || 0; tot.disp += comun ? 0 : disp; }
-          var est = o.estado === "pendiente" ? '<span class="st pen">Por aprobar</span>' : o.estado === "rechazado" ? '<span class="st">Rechazado</span>' : "";
-          return '<tr class="item" data-id="' + o.id + '"><td><span class="sigla' + (o.creador ? " yo" : "") + '" tabindex="0" data-tip="' + h(o.creador ? "Vos" : o.nombre + (o.email ? " · " + o.email : "")) + '" aria-label="' + h(o.creador ? "Vos" : o.nombre) + '">' + h(o.creador ? "Vos" : ini(o.nombre)) + "</span></td>" +
-            (ap ? n(ent) + n(o.enviadas || 0, "env") + n(o.sin_enviar || 0, "pen") + n(o.ingresaron || 0, "c-ing") + n(disp, "dis") + '<td class="ac">' : '<td colspan="6" class="ac">') + est +
+        var fila = function (o) {   // v0.9: solo configuración; los números están en la pestaña Invitados
+          var est = o.estado === "pendiente" ? '<span class="st pen">Por aprobar</span>' : o.estado === "rechazado" ? '<span class="st">Rechazado</span>' : '<span class="st env">Aprobado</span>';
+          return '<tr class="item" data-id="' + o.id + '"><td><b>' + h(o.creador ? "Vos" : o.nombre) + '</b><span class="sub-cel" style="display:block">' + h(o.email || "") + "</span></td>" +
+            (comun ? "" : '<td class="num">' + (o.estado === "aprobado" ? o.cupo + " entradas" : "") + "</td>") + "<td>" + est + '</td><td class="ac">' +
             (o.estado !== "aprobado" && duena ? '<button class="btn chico" data-ap="aprobado" style="color:#fff">Aprobar</button>' : "") +
             (o.estado === "pendiente" && duena ? '<button class="btn sec chico" data-ap="rechazado">No</button>' : "") +
-            (o.estado === "aprobado" && duena && !comun && !o.creador ? '<button class="icono" data-cupo="' + o.cupo + '" title="Cambiar cupo" aria-label="Cambiar cupo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></button>' : "") + "</td></tr>";
+            (o.estado === "aprobado" && duena && !comun && !o.creador ? '<button class="icono" data-cupo="' + o.cupo + '" title="Cambiar entradas" aria-label="Cambiar entradas"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></button>' : "") + "</td></tr>";
         };
-        var cuerpo = L.map(fila).join("");
-        $("#o-lista").innerHTML = L.length ? '<table class="tabla org"><thead><tr><th></th><th class="num">' + (comun ? "Invitados" : "Entradas") + '</th><th class="num">Enviadas</th><th class="num">Sin enviar</th><th class="num c-ing">Ingresaron</th><th class="num">Disponibles</th><th></th></tr></thead><tbody>' + cuerpo + "</tbody>" +
-          (L.filter(function (o) { return o.estado === "aprobado"; }).length > 1 ? '<tfoot><tr><td><b>Total</b></td><td class="num">' + tot.cupo + '</td><td class="num env">' + tot.env + '</td><td class="num pen">' + tot.pen + '</td><td class="num c-ing">' + tot.ing + '</td><td class="num dis">' + (comun ? "–" : tot.disp) + "</td><td></td></tr></tfoot>" : "") + "</table>"
+        $("#o-lista").innerHTML = L.length ? '<table class="tabla org"><tbody>' + L.map(fila).join("") + "</tbody></table>"
           : '<div class="vacio">Todavía no se anotó nadie.</div>';
       });
     }
     $("#o-lista").onclick = function (e) {
       var it = e.target.closest(".item"); if (!it) return; var oid = it.getAttribute("data-id");
       var ap = e.target.closest("[data-ap]"), cu = e.target.closest("[data-cupo]");
-      if (ap) rpc("tk_a_aprobar", { p_espectaculo: E.id, p_ids: [oid], p_decision: ap.getAttribute("data-ap") }).then(function (r) { if (!r.ok) toast(msg(r)); cargar(); });
+      if (ap) rpc("tk_a_aprobar", { p_espectaculo: E.id, p_ids: [oid], p_decision: ap.getAttribute("data-ap") }).then(function (r) { if (!r.ok) toast(msg(r)); pintar(); });   // pintar: también el aviso «por aprobar» del encabezado
       if (cu) {
         var n = prompt("Entradas de este organizador" + (E.config.organizador_entra !== false ? " (incluye la suya)" : ""), cu.getAttribute("data-cupo"));
         if (n == null) return;
         rpc("tk_a_cupo_organizador", { p_espectaculo: E.id, p_elenco: oid, p_cupo: parseInt(n, 10) || null }).then(function (r) { if (!r.ok) toast(msg(r)); cargar(); });
       }
     };
-    $("#o-todos").onclick = function () { rpc("tk_a_aprobar", { p_espectaculo: E.id, p_ids: null, p_decision: "aprobado" }).then(function (r) { if (!r.ok) toast(msg(r)); else toast("Aprobados"); cargar(); }); };
+    $("#o-todos").onclick = function () { rpc("tk_a_aprobar", { p_espectaculo: E.id, p_ids: null, p_decision: "aprobado" }).then(function (r) { if (!r.ok) toast(msg(r)); else toast("Aprobados"); pintar(); }); };
     cargar();
   }
   function tOpciones(E, c) {
@@ -2927,6 +2922,10 @@ var qrcode = function() {
         sel("dni", "DNI") + sel("responsable", "Adulto responsable");
     }
     var cierres = [[0, "El mismo día del evento"]]; [1, 2, 3, 5, 7, 10, 14, 21, 30].forEach(function (d) { cierres.push([-d, d + (d === 1 ? " día antes" : " días antes")]); });
+    // v0.9: el cierre que vale es el que calcula la base (E.cierre); las opciones que ya pasaron no se pueden elegir
+    var base0 = E.fecha ? Date.parse(aLocal(E.fecha).f + "T00:00:00-03:00") : null, cierreDe = function (d) { return base0 + (d + 1) * 86400000; };
+    var dSel = E.cierre && base0 ? Math.round((Date.parse(E.cierre) - base0) / 86400000) - 1 : cfg.cierre_dias;
+    var yaCerro = E.cierre && Date.parse(E.cierre) <= Date.now();
     var total = E.cupo_total || 0;
     c.innerHTML = '<section class="tarj"><h2>Entradas</h2>' +
       (total ? '<div class="fila ent"><span style="font-family:Fredoka,Nunito,sans-serif;font-size:34px;font-weight:600">' + total + ' <span class="chico" style="font-size:14px">entradas en total</span></span><a href="/ev/' + E.id + '/datos" data-ir class="chico">Cambiar</a></div>'
@@ -2935,7 +2934,8 @@ var qrcode = function() {
       '<div class="dos' + (modo === "cada_uno" ? "" : " oculto") + '" id="op-pp"><label>Personas<input type="number" id="op-p" min="1" max="2000" inputmode="numeric" value="' + (cfg.personas || "") + '"></label>' +
       '<div class="calc"><span class="et">Entradas por persona</span><b id="op-cpp"></b></div></div></section>' +
       '<section class="tarj"><h2>Cierre de listas</h2>' +
-      '<select id="op-ci" aria-label="Cierre de listas">' + cierres.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cfg.cierre_dias ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></section>" +
+      '<select id="op-ci" aria-label="Cierre de listas">' + cierres.map(function (o) { var pas = base0 && cierreDe(o[0]) <= Date.now() && o[0] !== dSel; return '<option value="' + o[0] + '"' + (o[0] === dSel ? " selected" : "") + (pas ? " disabled" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>" +
+      (yaCerro ? '<p class="error" id="op-ci-av">La lista cerró el ' + dia(new Date(Date.parse(E.cierre) - 1).toISOString()) + "</p>" : "") + "</section>" +
       '<section class="tarj"><h2>Envío de entradas</h2><div class="canal" id="op-envio" role="radiogroup" aria-label="Envío de entradas">' +
         '<button type="button" role="radio" data-envio="whatsapp" aria-checked="' + (envio === "whatsapp") + '">' + ICO_WA + " WhatsApp</button>" +
         '<button type="button" role="radio" data-envio="mail" aria-checked="' + (envio === "mail") + '">' + ICO_MAIL + " Mail</button></div></section>" +
@@ -3047,7 +3047,7 @@ var qrcode = function() {
         '<div class="fila ev-fila">' + (ev.imagen_url ? '<img class="flyer ev" src="' + h(ev.imagen_url) + '" alt="">' : "") +
         '<div class="col" style="gap:4px"><h1>' + h(pub(ev)) + '</h1><span class="sub">' + (ev.fecha ? h(fecha(ev.fecha)) : "") + (ev.lugar ? " · " + h(ev.lugar) : "") + "</span></div></div>");
       var cuerpo;
-      if (I.mi_estado === "aprobado") cuerpo = '<p class="aviso ok">Aprobado</p><a class="btn lleno" href="/o/' + "" + '" id="in-ir">Ir a mi lista</a>';
+      if (I.mi_estado === "aprobado") cuerpo = '<div class="vacio">Cargando…</div>';
       else if (I.mi_estado === "pendiente") cuerpo = '<p class="aviso"><b>' + h(I.mi_nombre) + "</b> · Pendiente de aprobación</p>";
       else if (I.mi_estado === "rechazado") cuerpo = '<p class="aviso mal">Inscripción rechazada</p>';
       else if (!I.abierta) cuerpo = '<p class="aviso mal">' + (I.motivo === "completo" ? "Sin lugar para más organizadores" : "Inscripción cerrada") + "</p>";
@@ -3055,7 +3055,11 @@ var qrcode = function() {
       if (!I.mi_estado && I.abierta && !S) cuerpo = '<div class="col"><h2>Inscripción de organizadores</h2>' + cupoRow + "</div>" + formLogin();
       else if (!cuerpo) cuerpo = '<div class="tarj"><h2>Inscripción de organizadores</h2>' + cupoRow + '<label>Nombre y apellido<input id="in-n" maxlength="80" autocomplete="name"></label><button class="btn lleno" id="in-ok">Anotarme</button><p class="error" id="in-err"></p></div>';
       poner(top + '<main class="cont ang">' + cuerpo + "</main>");
-      if (I.mi_estado === "aprobado") rpc("tk_a_yo").then(function (y) { var o = (y.organizador_en || []).filter(function (x) { return x.evento === ev.titulo && x.estado === "aprobado"; })[0]; if (o) $("#in-ir").setAttribute("href", "/o/" + o.espectaculo_id), $("#in-ir").setAttribute("data-ir", ""); });
+      if (I.mi_estado === "aprobado") rpc("tk_a_yo").then(function (y) {   // v0.9: ya aprobado → directo a la lista (quien creó el evento, a la pestaña Invitados)
+        var o = (y.organizador_en || []).filter(function (x) { return x.evento === ev.titulo && x.estado === "aprobado"; })[0];
+        if (!o) return;
+        history.replaceState(null, "", o.creador ? "/ev/" + o.espectaculo_id + "/invitados" : "/o/" + o.espectaculo_id); pintar();
+      });
       if (!I.mi_estado && I.abierta && !S) activarLogin(function () { vInscripcion(tok); });
       if ($("#in-ok")) $("#in-ok").onclick = function () {
         var b = this; b.disabled = true;
@@ -3071,11 +3075,13 @@ var qrcode = function() {
       cont.innerHTML = cuerpo;
     } : poner;
     if (!cont) cargando();
-    rpc("tk_a_mi_lista", { p_espectaculo: ev }).then(function (L) {
+    Promise.all([rpc("tk_a_mi_lista", { p_espectaculo: ev }), rpc("tk_a_resumen_invitados", { p_espectaculo: ev }).catch(function () { return { ok: false }; })]).then(function (dos) {
+      var L = dos[0], R = dos[1] && dos[1].ok ? dos[1] : null;   // R: totales por organizador (a19); sin a19 se arma solo con la lista propia
       if (!L.ok) return ponerL(cab(barraUsuario(["/inicio", "Inicio"])) + '<main class="cont ang"><p class="aviso mal">' + h(L.error === "no_inscripto" ? "No estás anotado como organizador de este evento." : msg(L)) + "</p></main>");
       var E = L.evento, cp = L.campos || {};
       var top = cabEv(E.imagen_url, barraUsuario(["/inicio", "Inicio"]) + '<div class="fila ev-fila">' + (E.imagen_url ? '<img class="flyer ev" src="' + h(E.imagen_url) + '" alt="">' : "") +
-        '<div class="col" style="gap:4px"><h1>' + h(pub(E)) + '</h1><span class="sub">' + (E.fecha ? h(fecha(E.fecha)) : "") + (E.lugar ? " · " + h(E.lugar.nombre) : "") + "</span></div></div>", true);
+        '<div class="col" style="gap:4px"><h1>' + h(pub(E)) + '</h1><span class="sub">' + (E.fecha ? h(fecha(E.fecha)) : "") + (E.lugar ? " · " + h(E.lugar.nombre) : "") + "</span></div></div>" +
+        (L.yo.estado === "aprobado" ? '<nav class="tabs"><a href="/o/' + ev + '" data-ir class="act">Invitados</a></nav>' : ""), true);   // v0.9: las mismas pestañas que quien creó el evento (solo la suya)
       if (L.yo.estado !== "aprobado") return ponerL(top + '<main class="cont ang"><p class="aviso' + (L.yo.estado === "rechazado" ? " mal" : "") + '">' +
         (L.yo.estado === "rechazado" ? "Inscripción rechazada" : "<b>" + h(L.yo.nombre) + "</b> · Pendiente de aprobación") + "</p></main>");
       var inv = L.invitados, pend = inv.filter(function (i) { return i.estado === "cargado"; }).length, lleno = L.usados >= L.cupo;
@@ -3089,30 +3095,39 @@ var qrcode = function() {
       var agenda = !!(navigator.contacts && navigator.contacts.select);   // Android (Chrome); iPhone solo si se activa en Safari
       var esIos = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
       var cierreTxt = L.lista_cerrada ? (L.envio_cerrado ? "Evento en curso" : "Lista cerrada · envío habilitado") : "Cierre de lista: " + h(dia(L.cierre));
-      var kpi = function (n, t, c) { return '<div class="kpi ' + c + '"><b>' + n + "</b><span>" + t + "</span></div>"; };
-      ponerL(top + '<main class="cont lista-ancha">' +
-        '<div class="kpis">' + kpi(L.cupo, "entradas", "") + kpi(enviadas, "enviadas", "env") + kpi(pend, sinEnv.toLowerCase(), "pen") + kpi(Math.max(0, L.cupo - L.usados), "disponibles", "dis") + "</div>" +
-        (!L.lista_cerrada && !lleno ? '<section class="tarj" id="ag">' + (agenda ? '<button class="agenda" id="ag-agenda" type="button">+ Elegir de mis contactos</button>'
-          : esIos ? '<div class="agenda off">+ Elegir de mis contactos <span class="info tip-largo" tabindex="0" id="ag-ios" aria-label="Cómo activarlo en iPhone" data-tip="iPhone: Ajustes › Apps › Safari › Avanzado › Cambios de función › Contact Picker API (activar) · cerrar Safari y volver a abrir">i</span></div>' : "") + '<div class="alta">' +
-          '<label>Nombre<input data-dato="nombre" maxlength="60" autocomplete="off"></label><label>Apellido<input data-dato="apellido" maxlength="60" autocomplete="off"></label>' +
-          (porWa ? campo("celular", "Celular", 'inputmode="tel" ', 'placeholder="11 5555-1234"') + campo("dni", "DNI", 'inputmode="numeric" ', 'maxlength="12"') +
-            '<label>Mail <span class="op">(opcional)</span><input data-dato="email" type="email" inputmode="email" autocomplete="off"></label>'
-          : '<label>Mail<input data-dato="email" type="email" inputmode="email" autocomplete="off"></label>' +
-            campo("dni", "DNI", 'inputmode="numeric" ', 'maxlength="12"') + campo("celular", "Celular", 'inputmode="tel" ', 'placeholder="11 5555-1234"')) + resp +
-          '<button class="btn sec" id="ag-ok">Agregar</button></div><p class="error" id="ag-err"></p>' +
-          '<button class="btn txt chico" id="imp-abrir" style="align-self:flex-start">Importar Excel o CSV</button>' +
-          '<div class="col oculto" id="imp"><table class="modelo"><thead><tr><th>Nombre</th><th>Apellido</th>' + (porWa ? "<th>Celular</th>" : "") + "<th>Mail</th><th>DNI</th></tr></thead>" +
+      var puedeCargar = !L.lista_cerrada && !lleno;
+      var ingresaron = inv.filter(function (i) { return i.estado === "ingreso"; }).length;
+      var T = R ? R.total : { entradas: L.cupo, disponibles: Math.max(0, L.cupo - L.usados), cargados: inv.length, enviadas: enviadas, sin_enviar: pend, ingresaron: ingresaron };
+      var orgs = R ? R.organizadores : [{ soy: true, nombre: L.yo.nombre, cargados: inv.length, enviadas: enviadas, sin_enviar: pend, ingresaron: ingresaron, invitados: null }];
+      if (!orgs.some(function (o) { return o.soy; })) orgs.unshift({ soy: true, nombre: L.yo.nombre, cargados: inv.length, enviadas: enviadas, sin_enviar: pend, ingresaron: ingresaron, invitados: null });
+      var solo = orgs.length === 1, cadaUno = !!R && R.modo === "cada_uno";
+      var lbl = function (largo, corto) { return '<span class="lg">' + largo + '</span><span class="ct">' + corto + "</span>"; };
+      var nums = function (o) { return '<div class="n">' + o.cargados + '</div><div class="n v">' + o.enviadas + '</div><div class="n a">' + o.sin_enviar + '</div><div class="n i">' + o.ingresaron + "</div>"; };
+      var ICO_SUBIR = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V5M7 10l5-5 5 5M5 20h14"/></svg>';
+      var propio = '<div class="org-cuerpo" data-cuerpo="yo"><div class="ml-barra"><input class="buscar" id="ml-q" type="search" placeholder="Buscar" aria-label="Buscar por nombre, DNI o mail"><div class="fila" style="gap:6px">' +
+          '<button class="icono" id="ml-bajar" title="Descargar lista" aria-label="Descargar lista"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>' +
+          (puedeCargar ? '<button class="icono" id="imp-abrir" title="Importar Excel o CSV" aria-label="Importar Excel o CSV">' + ICO_SUBIR + '</button><button class="btn sec chico" id="ag-abrir">+ Agregar invitado</button>' : "") + "</div></div>" +
+        (puedeCargar ? '<div class="col oculto imp-caja" id="imp"><div class="fila ent"><b>Importar Excel o CSV</b><button class="icono" id="imp-x" aria-label="Cerrar"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
+          '<table class="modelo"><thead><tr><th>Nombre</th><th>Apellido</th>' + (porWa ? "<th>Celular</th>" : "") + "<th>Mail</th><th>DNI</th></tr></thead>" +
           "<tbody><tr><td>Ana</td><td>Pérez</td>" + (porWa ? "<td>11 5555-1234</td>" : "") + "<td>ana@mail.com</td><td>30111222</td></tr></tbody></table>" +
           '<div class="fila" style="gap:10px;flex-wrap:wrap"><label class="btn sec chico" style="flex-direction:row">Elegir archivo<input type="file" id="imp-f" accept=".csv,.xlsx,.xls,text/csv" class="oculto"></label>' +
           '<a class="chico" id="imp-modelo" download="invitados.csv" href="data:text/csv;charset=utf-8,' + (porWa ? "%EF%BB%BFNombre%3BApellido%3BCelular%3BMail%3BDNI%0AAna%3BP%C3%A9rez%3B11%205555-1234%3Bana%40mail.com%3B30111222%0A" : "%EF%BB%BFNombre%3BApellido%3BMail%3BDNI%0AAna%3BP%C3%A9rez%3Bana%40mail.com%3B30111222%0A") + '">Descargar modelo</a></div>' +
-          '<div id="imp-res"></div></div></section>' : "") +
-        '<section class="tarj"><div class="fila ent"><h2>Invitados</h2><div class="fila" style="gap:6px"><input class="buscar" id="ml-q" type="search" placeholder="Buscar" aria-label="Buscar por nombre, DNI o mail">' +
-        '<button class="icono" id="ml-bajar" title="Descargar lista" aria-label="Descargar lista"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button></div></div>' +
-        '<div class="filtros" id="ml-f" role="radiogroup" aria-label="Estado">' + [["", "Todos", inv.length], ["cargado", sinEnv, pend], ["enviada", "Enviadas", inv.filter(function (i) { return i.estado === "enviada"; }).length], ["ingreso", "Ingresaron", inv.filter(function (i) { return i.estado === "ingreso"; }).length]]
+          '<div id="imp-res"></div></div>' : "") +
+        '<div class="filtros" id="ml-f" role="radiogroup" aria-label="Estado">' + [["", "Todos", inv.length], ["cargado", sinEnv, pend], ["enviada", "Enviadas", inv.filter(function (i) { return i.estado === "enviada"; }).length], ["ingreso", "Ingresaron", ingresaron]]
           .map(function (o) { return '<button type="button" role="radio" data-f="' + o[0] + '" aria-checked="' + (o[0] === "") + '">' + o[1] + " <span>" + o[2] + "</span></button>"; }).join("") + "</div>" +
-        '<div id="ml"></div></section>' +
+        '<div id="ml"></div>' +
         (pend && !L.envio_cerrado && L.evento.activo !== false ? (porWa ? '<button class="btn lleno wa" id="env-wa">' + ICO_WA.replace("#1FA855", "#fff") + " Enviar por WhatsApp (" + pend + ")</button>"
-          : '<button class="btn lleno" id="env">Enviar ' + (pend === 1 ? "1 entrada" : pend + " entradas") + "</button>") : "") +
+          : '<button class="btn lleno" id="env">Enviar ' + (pend === 1 ? "1 entrada" : pend + " entradas") + "</button>") : "") + "</div>";
+      var bloques = solo ? propio : orgs.map(function (o, k) {
+        var abre = o.soy || (R && R.ver_listas && o.invitados);
+        var sub = cadaUno && o.cupo != null ? "<span>" + o.cupo + " entradas · " + Math.max(0, o.cupo - o.cargados) + " disponibles</span>" : "";
+        return '<div class="rg org' + (o.soy ? " abierto" : "") + (abre ? "" : " fija") + '" data-org="' + (o.soy ? "yo" : k) + '"' + (abre ? ' role="button" tabindex="0" aria-expanded="' + !!o.soy + '"' : "") + '>' +
+          '<div class="nm">' + (abre ? '<span class="car" aria-hidden="true"></span>' : '<span class="car"></span>') + '<b>' + h(o.soy ? "Vos" : o.nombre) + "</b>" + sub + "</div>" + nums(o) + "</div>" +
+          (o.soy ? propio : abre ? '<div class="org-cuerpo oculto" data-cuerpo="' + k + '"></div>' : "");
+      }).join("");
+      ponerL(top + '<main class="cont lista-ancha">' +
+        '<section class="tarj resu" id="resu"><div class="rg enc"><div></div><div class="n">' + lbl("Invitados", "Invit.") + '</div><div class="n">' + lbl("Enviadas", "Env.") + '</div><div class="n">' + lbl(sinEnv, "Por env.") + '</div><div class="n">' + lbl("Ingresaron", "Ingr.") + "</div></div>" +
+        '<div class="rg tot"><div class="nm"><b>' + lbl("Total del evento", "Total") + "</b><span>" + T.entradas + " entradas · " + T.disponibles + " disponibles</span></div>" + nums(T) + "</div>" + bloques + "</section>" +
         '<div class="barra-wa oculto" id="wa-barra"><div><b>Enviando por WhatsApp</b><span id="wa-prox"></span></div><div class="fila" style="gap:6px"><button class="btn txt" id="wa-fin" style="color:#D8CCE2">Terminar</button><button class="btn wa" id="wa-sig">Siguiente</button></div></div>' +
         '<p class="chico" style="text-align:center">' + cierreTxt + "</p></main>");
       // ---- lista: buscar y ordenar ----
@@ -3135,9 +3150,25 @@ var qrcode = function() {
         if (porWa && i.estado === "cargado" && !i.propia && !L.envio_cerrado && L.evento.activo !== false) acc += '<button class="btn-wa" data-wa-enviar title="Enviar por WhatsApp" aria-label="Enviar por WhatsApp">' + ICO_WA.replace("#1FA855", "#fff") + "</button>";
         else if (i.estado === "cargado" && !i.propia && !L.envio_cerrado && L.evento.activo !== false) acc += '<button class="icono" data-enviar title="Enviar entrada" aria-label="Enviar entrada"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3L10 14"/><path d="M21 3l-7 18-4-7-7-4 18-7z"/></svg></button>';
         if (i.estado === "enviada" && !i.propia && (!porWa || i.email)) acc += '<button class="icono" data-mail title="Reenviar mail" aria-label="Reenviar mail"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></button>';
+        if (!i.propia && !L.lista_cerrada) acc += '<button class="icono" data-editar title="Editar" aria-label="Editar"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg></button>';
         if (!i.propia && i.estado !== "ingreso" && !L.lista_cerrada) acc += '<button class="icono" data-quitar title="Quitar" aria-label="Quitar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
         return acc;
       }
+      var colg = '<colgroup><col>' + (porWa ? '<col class="k-cel">' : "") + (conDni ? '<col class="k-dni">' : "") + '<col class="k-mail"><col class="k-est"><col class="k-ac"></colgroup>';
+      function tablaOtro(o) {   // lista de otro organizador: mismas columnas que la propia, sin datos de contacto ni acciones
+        var lista = (o.invitados || []).map(function (i) { return Object.assign({ nombre: i.pila }, i); }).sort(function (a, b) { return claves.nombre(a).localeCompare(claves.nombre(b), "es", { sensitivity: "base" }); });
+        if (!lista.length) return '<div class="vacio">Sin invitados</div>';
+        var est = function (i) { var e = ESTADO[i.estado]; return i.propia ? '<span class="st">Su entrada</span>' : e ? '<span class="st ' + e[1] + '">' + e[0] + "</span>" : ""; };
+        return '<table class="tabla fija">' + colg + "<thead><tr><th>Nombre</th>" + (porWa ? '<th data-c="cel">Celular</th>' : "") + (conDni ? '<th data-c="dni">DNI</th>' : "") + '<th data-c="mail">Mail</th><th>Estado</th><th></th></tr></thead><tbody>' +
+          lista.map(function (i) { return '<tr class="item"><td><b>' + h(nom(i)) + "</b></td>" + (porWa ? '<td class="c-dni"></td>' : "") + (conDni ? '<td class="c-dni"></td>' : "") + '<td class="ml-mail"></td><td>' + est(i) + '</td><td class="ac"></td></tr>'; }).join("") + "</tbody></table>";
+      }
+      $("#resu").addEventListener("click", function (e) {   // abrir y cerrar cada organizador
+        var f = e.target.closest(".rg.org:not(.fija)"); if (!f) return;
+        var k = f.getAttribute("data-org"), cu = $('[data-cuerpo="' + k + '"]', this), abre = !f.classList.contains("abierto");
+        f.classList.toggle("abierto", abre); f.setAttribute("aria-expanded", abre); cu.classList.toggle("oculto", !abre);
+        if (abre && k !== "yo" && !cu.innerHTML) cu.innerHTML = tablaOtro(orgs[+k]);
+      });
+      $("#resu").addEventListener("keydown", function (e) { if ((e.key === "Enter" || e.key === " ") && e.target.matches(".rg.org:not(.fija)")) { e.preventDefault(); e.target.click(); } });
       function pintarLista() {
         var q = ($("#ml-q").value || "").trim().toLocaleLowerCase("es"), qd = q.replace(/\D/g, "");
         var f = claves[orden.k];
@@ -3150,7 +3181,7 @@ var qrcode = function() {
         var est = function (i) { var e = ESTADO[i.estado]; return i.propia ? '<span class="st">Tu entrada</span>' : e ? '<span class="st ' + e[1] + '">' + (porWa && i.estado !== "cargado" ? ICO_WA : "") + e[0] + "</span>" : ""; };
         var attrs = function (i) { return ' class="item" data-id="' + i.id + '" data-nom="' + h(i.nombre) + '" data-pila="' + h(pila(i)) + '"'; };
         $("#ml").innerHTML = !vis.length ? '<div class="vacio">' + (q || filtro ? "Sin resultados" : "Sin invitados") + "</div>" :
-          '<table class="tabla"><thead><tr>' + th("nombre", "Nombre") + (porWa ? th("cel", "Celular").replace("<th ", '<th data-c="cel" ') : "") + (conDni ? th("dni", "DNI").replace("<th ", '<th data-c="dni" ') : "") + th("mail", "Mail").replace("<th ", '<th data-c="mail" ') + th("estado", "Estado") + "<th></th></tr></thead><tbody>" +
+          '<table class="tabla fija">' + colg + '<thead><tr>' + th("nombre", "Nombre") + (porWa ? th("cel", "Celular").replace("<th ", '<th data-c="cel" ') : "") + (conDni ? th("dni", "DNI").replace("<th ", '<th data-c="dni" ') : "") + th("mail", "Mail").replace("<th ", '<th data-c="mail" ') + th("estado", "Estado") + "<th></th></tr></thead><tbody>" +
           vis.map(function (i) { return "<tr" + attrs(i) + "><td><b>" + h(nom(i)) + '</b><span class="sub-cel">' + h(porWa && i.celular ? celLindo(i.celular) : i.dni ? "DNI " + i.dni : i.email || "") + "</span></td>" + (porWa ? '<td class="c-dni">' + h(celLindo(i.celular)) + "</td>" : "") + (conDni ? '<td class="c-dni">' + h(i.dni || "") + "</td>" : "") + '<td class="ml-mail">' + h(i.propia ? "" : i.email || "") + "</td><td>" + est(i) + '</td><td class="ac">' + acciones(i) + "</td></tr>"; }).join("") + "</tbody></table>";
       }
       $("#ml-q").addEventListener("input", pintarLista);
@@ -3164,25 +3195,71 @@ var qrcode = function() {
       $("#ml-f").addEventListener("click", function (e) { var b = e.target.closest("[data-f]"); if (!b) return; filtro = b.getAttribute("data-f"); $$("[data-f]", this).forEach(function (x) { x.setAttribute("aria-checked", x === b); }); pintarLista(); });
       $("#ml").addEventListener("click", function (e) { var t = e.target.closest("th[data-ord]"); if (!t) return; var k = t.getAttribute("data-ord"); orden = { k: k, dir: orden.k === k ? -orden.dir : 1 }; pintarLista(); });
       pintarLista();
-      if ($("#ag-ok")) $("#ag-ok").onclick = function () {
-        var d = {}; $$("[data-dato]", $("#ag")).forEach(function (x) { d[x.getAttribute("data-dato")] = x.value.trim(); });
-        if (d.celular) { var nc = normCel(d.celular); if (!nc) return ($("#ag-err").textContent = "Revisá el celular (ej.: 11 5555-1234)"); d.celular = nc; }
-        var b = this; b.disabled = true;
-        rpc("tk_a_invitado_agregar", { p_espectaculo: ev, p_datos: d }).then(function (r) {
-          b.disabled = false;
-          if (r.ok) { toast("Agregado"); return vMiLista(ev, cont); }
-          var t = msg(r);
-          if (r.error === "ya_invitado") {   // decir qué dato está repetido y con quién (si está en esta lista)
-            var dni = String(d.dni || "").replace(/\D/g, ""), mail = String(d.email || "").toLowerCase();
-            var x = inv.filter(function (i) { return dni && i.dni === dni; })[0], y = inv.filter(function (i) { return mail && String(i.email || "").toLowerCase() === mail; })[0];
-            var cel = d.celular || "", z = inv.filter(function (i) { return cel && normCel(i.celular) === cel; })[0];
-            t = x ? "DNI ya cargado: " + x.nombre : y ? "Mail ya cargado: " + y.nombre : z ? "Celular ya cargado: " + z.nombre : "Mail, celular o DNI ya cargado en este evento";
-          }
-          $("#ag-err").textContent = t;
-        });
-      };
+      // ---- agregar y editar: el mismo cuadro ----
+      var CAMPO = { dni: "DNI", email: "Mail", celular: "Celular" };
+      function repetido(d, excluir) {   // qué dato está repetido y, si se puede saber, con quién
+        return rpc("tk_a_repetido", { p_espectaculo: ev, p_datos: d, p_excluir: excluir || null }).then(function (r) {
+          if (!r.ok || !r.campo) return ERR.ya_invitado;
+          var c = CAMPO[r.campo];
+          if (r.mia) return c + " ya cargado: " + r.invitado;
+          if (r.organizador) return c + " ya cargado por " + r.organizador + ": " + r.invitado;
+          return (r.campo === "dni" ? "Ese DNI" : r.campo === "email" ? "Ese mail" : "Ese celular") + " ya lo cargó otro organizador";
+        }, function () { return ERR.ya_invitado; });
+      }
+      function abrirForm(x) {   // x: invitado a editar; sin x, agregar
+        var ed = !!x, agregados = [];
+        var fijo = function (t, v) { return '<div class="fijo"><span class="et">' + t + "</span><span>" + h(v || "") + "</span></div>"; };
+        var val = function (v) { return v ? ' value="' + h(v) + '"' : ""; };
+        var campos = '<label>Nombre<input data-dato="nombre" maxlength="60" autocomplete="off"' + val(ed && (x.apellido ? x.pila : x.nombre)) + '></label><label>Apellido<input data-dato="apellido" maxlength="60" autocomplete="off"' + val(ed && x.apellido) + "></label>";
+        var dniC = (cp.dni || "no") !== "no" || (ed && x.dni) ? '<label>DNI' + (cp.dni === "opcional" ? ' <span class="op">(opcional)</span>' : "") + '<input data-dato="dni" inputmode="numeric" maxlength="12"' + val(ed && x.dni) + "></label>" : "";
+        var mailC = function (opc) { return '<label>Mail' + (opc ? ' <span class="op">(opcional)</span>' : "") + '<input data-dato="email" type="email" inputmode="email" autocomplete="off"' + val(ed && x.email) + "></label>"; };
+        var celC = function (opc) { return (cp.celular || "no") === "no" && !porWa ? "" : '<label>Celular' + (opc ? ' <span class="op">(opcional)</span>' : "") + '<input data-dato="celular" inputmode="tel" placeholder="11 5555-1234"' + val(ed && x.celular ? celLindo(x.celular) : "") + "></label>"; };
+        if (ed) campos += porWa ? fijo("Celular", celLindo(x.celular)) + dniC + mailC(true) : fijo("Mail", x.email) + dniC + celC(cp.celular === "opcional");
+        else campos += porWa ? campo("celular", "Celular", 'inputmode="tel" ', 'placeholder="11 5555-1234"') + dniC + mailC(true)
+          : mailC(false) + dniC + campo("celular", "Celular", 'inputmode="tel" ', 'placeholder="11 5555-1234"') + resp;
+        var agBtn = ed ? "" : agenda ? '<button class="agenda" id="ag-agenda" type="button">+ Elegir de mis contactos</button>'
+          : esIos ? '<div class="agenda off">+ Elegir de mis contactos <span class="info tip-largo" tabindex="0" id="ag-ios" aria-label="Cómo activarlo en iPhone" data-tip="iPhone: Ajustes › Apps › Safari › Avanzado › Cambios de función › Contact Picker API (activar) · cerrar Safari y volver a abrir">i</span></div>' : "";
+        var caja = document.createElement("div"); caja.className = "capa";
+        caja.innerHTML = '<div class="velo"></div><div class="modal" role="dialog" aria-modal="true" aria-labelledby="ag-t" id="ag"><div class="fila ent"><h2 id="ag-t">' + (ed ? "Editar invitado" : "Agregar invitado") + '</h2><button class="icono" id="ag-x" aria-label="Cerrar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
+          agBtn + '<div class="col" style="gap:10px">' + campos + '</div><p class="error" id="ag-err"></p>' +
+          '<div class="m-ac"><button class="btn sec" id="ag-fin">' + (ed ? "Cancelar" : "Listo") + '</button><button class="btn lleno" id="ag-ok">' + (ed ? "Guardar" : "Agregar") + "</button></div>" +
+          (ed ? "" : '<p class="chico" id="ag-hechos"></p>') + "</div>";
+        document.body.appendChild(caja); document.body.classList.add("con-capa");
+        var primero = $('[data-dato="nombre"]', caja); setTimeout(function () { primero.focus(); }, 30);
+        var cerrar = function () { caja.remove(); document.body.classList.remove("con-capa"); document.removeEventListener("keydown", esc); if (agregados.length) vMiLista(ev, cont); };
+        var esc = function (e) { if (e.key === "Escape") cerrar(); };
+        document.addEventListener("keydown", esc);
+        $("#ag-x", caja).onclick = cerrar; $("#ag-fin", caja).onclick = cerrar; $(".velo", caja).onclick = cerrar;
+        if ($("#ag-agenda", caja)) $("#ag-agenda", caja).onclick = elegirContacto;
+        $("#ag-ok", caja).onclick = function () {
+          var d = {}; $$("[data-dato]", caja).forEach(function (i) { d[i.getAttribute("data-dato")] = i.value.trim(); });
+          if (d.celular) { var nc = normCel(d.celular); if (!nc) return ($("#ag-err", caja).textContent = "Revisá el celular (ej.: 11 5555-1234)"); d.celular = nc; }
+          var b = this; b.disabled = true; $("#ag-err", caja).textContent = "";
+          var llamada = ed ? rpc("tk_a_invitado_editar", { p_espectaculo: ev, p_compra: x.id, p_datos: d }) : rpc("tk_a_invitado_agregar", { p_espectaculo: ev, p_datos: d });
+          llamada.then(function (r) {
+            if (r.ok) {
+              if (ed) { cerrar(); toast("Guardado"); return vMiLista(ev, cont); }
+              agregados.push((d.apellido ? d.apellido + ", " : "") + d.nombre); L.usados++;
+              $("#ag-hechos", caja).textContent = "Agregados: " + agregados.join(" · ");
+              $$("[data-dato]", caja).forEach(function (i) { i.value = ""; }); primero.focus();
+              if (L.usados >= L.cupo) { b.textContent = "Sin lugares"; return; }
+              b.disabled = false; return;
+            }
+            b.disabled = false;
+            if (r.error === "ya_invitado") return repetido(d, ed ? x.id : null).then(function (t) { $("#ag-err", caja).textContent = t; });
+            $("#ag-err", caja).textContent = msg(r);
+          });
+        };
+        caja.addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target.matches("input")) { e.preventDefault(); $("#ag-ok", caja).click(); } });
+      }
+      if ($("#ag-abrir")) $("#ag-abrir").onclick = function () { abrirForm(null); };
+      $("#ml").addEventListener("click", function (e) {
+        var b = e.target.closest("[data-editar]"); if (!b) return;
+        var id = b.closest(".item").getAttribute("data-id"); abrirForm(inv.filter(function (i) { return i.id === id; })[0]);
+      });
       // ---- importar Excel o CSV: Nombre, Apellido, Mail, DNI ----
       if ($("#imp-abrir")) $("#imp-abrir").onclick = function () { $("#imp").classList.toggle("oculto"); };
+      if ($("#imp-x")) $("#imp-x").onclick = function () { $("#imp").classList.add("oculto"); };
       if ($("#imp-f")) $("#imp-f").onchange = function () {
         var f = this.files[0]; if (!f) return; this.value = "";
         leerPlanilla(f).then(function (filas) {
@@ -3209,7 +3286,7 @@ var qrcode = function() {
         }).catch(function () { $("#imp-res").innerHTML = '<p class="error">No se pudo leer el archivo</p>'; });
       };
       // ---- WhatsApp: elegir de la agenda, enviar de a uno y varios seguidos ----
-      if ($("#ag-agenda")) $("#ag-agenda").onclick = function () {
+      function elegirContacto() {
         var pedir = function (props) { return navigator.contacts.select(props, { multiple: false }); };
         (navigator.contacts.getProperties ? navigator.contacts.getProperties() : Promise.resolve(["name", "tel", "email"]))
           .then(function (ok) { return pedir(["name", "tel", "email"].filter(function (x) { return ok.indexOf(x) >= 0; })); })
