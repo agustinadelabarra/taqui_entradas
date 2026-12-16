@@ -32,14 +32,18 @@ module.exports = async (req, res) => {
     const og = String(ev.imagen_url).replace(/\.[a-z0-9]+$/i, "-og.jpg");
     try { const r = await fetch(og, { method: "HEAD" }); if (r.ok) ev.imagen_url = og; } catch (e) {}
   }
+  // og:url = el link tal cual se compartió (con ?v=… o ?f=…): si apuntara al link «limpio», WhatsApp reusa la vista previa vieja guardada
+  const extra = Object.keys(q).filter((k) => k !== "t" && k !== "e").map((k) => encodeURIComponent(k) + "=" + encodeURIComponent(String(q[k]).slice(0, 40))).join("&");
+  const propia = `https://${host}/${esEntrada ? "e" : "i"}/${t}` + (extra ? "?" + extra : "");
   if (ev && html) {
     const titulo = ev.titulo || "Taqui";
     const datos = [ev.fecha ? fechaLarga(ev.fecha) : "", ev.lugar || ""].filter(Boolean).join(" · ");
-    const desc = (datos ? datos + ". " : "") + (esEntrada ? (ev.pila ? `Entrada de ${ev.pila}` : "Tu entrada") + (ev.productora ? ` · Te invita ${ev.productora}.` : ".")
+    const desc = (datos ? datos + ". " : "") + (esEntrada ? (ev.pila ? `Invitación para ${ev.pila}` : "Tu invitación") + (ev.productora ? ` · Te invita ${ev.productora}.` : ".")
       : ev.productora ? `Te invita ${ev.productora} a organizar.` : "Te invitan a organizar: anotate para cargar a tus invitados.");
     const meta = `<meta property="og:type" content="website"><meta property="og:site_name" content="Taqui"><meta property="og:title" content="${esc(titulo)}">` +
-      `<meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="https://${esc(host)}/${esEntrada ? "e" : "i"}/${t}">` +
-      (ev.imagen_url ? `<meta property="og:image" content="${esc(ev.imagen_url)}"><meta name="twitter:card" content="summary_large_image">` : "");
+      `<meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${esc(propia)}">` +
+      (ev.imagen_url ? `<meta property="og:image" content="${esc(ev.imagen_url)}"><meta property="og:image:secure_url" content="${esc(ev.imagen_url)}">` +
+        `<meta property="og:image:type" content="${/\.jpe?g$/i.test(ev.imagen_url) ? "image/jpeg" : "image/png"}"><meta name="twitter:card" content="summary_large_image">` : "");
     html = html.replace(/<title>[^<]*<\/title>/, `<title>${esc(titulo)} · Taqui</title>`)
       .replace(/<meta name="description"[^>]*>/, `<meta name="description" content="${esc(desc)}">`)
       .replace("</head>", meta + "</head>");
