@@ -2309,7 +2309,13 @@ var qrcode = function() {
     try { if (q) localStorage.setItem("tka_fav", q); v = localStorage.getItem("tka_fav"); } catch (e) { v = q; }
     if (v === "rojo" && CFG.fav_rojo) { var l = document.getElementById("fav"); if (l) l.href = CFG.fav_rojo; }
   })();
-  var SB = CFG.sb, ANON = CFG.anon, APP = (CFG.app || location.origin).replace(/\/+$/, "");
+  var PROD = !!CFG.prod && location.hostname === CFG.prod.host;   // v0.9.2: producción solo en su dirección; el resto usa la base de pruebas
+  var SB = PROD ? CFG.prod.sb : CFG.sb, ANON = PROD ? CFG.prod.anon : CFG.anon, APP = (CFG.app || location.origin).replace(/\/+$/, "");
+  if (!PROD) {   // como en Musical Moments: franja amarilla y [PRUEBAS] en la pestaña
+    document.title = "[PRUEBAS] " + document.title;
+    var fr = document.createElement("div"); fr.className = "franja-pruebas"; fr.textContent = "ENTORNO DE PRUEBAS · datos ficticios";
+    document.body.insertBefore(fr, document.body.firstChild);
+  }
   var TZ = "America/Argentina/Buenos_Aires";
   var JSQR_URL = "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js";
   var raiz = document.getElementById("app");
@@ -3114,7 +3120,7 @@ var qrcode = function() {
           '<a class="chico" id="imp-modelo" download="invitados.csv" href="data:text/csv;charset=utf-8,' + (porWa ? "%EF%BB%BFNombre%3BApellido%3BCelular%3BMail%3BDNI%0AAna%3BP%C3%A9rez%3B11%205555-1234%3Bana%40mail.com%3B30111222%0A" : "%EF%BB%BFNombre%3BApellido%3BMail%3BDNI%0AAna%3BP%C3%A9rez%3Bana%40mail.com%3B30111222%0A") + '">Descargar modelo</a></div>' +
           '<div id="imp-res"></div></div>' : "") +
         '<div class="filtros" id="ml-f" role="radiogroup" aria-label="Estado">' + [["", "Todos", inv.length], ["cargado", sinEnv, pend], ["enviada", "Enviadas", inv.filter(function (i) { return i.estado === "enviada"; }).length], ["ingreso", "Ingresaron", ingresaron]]
-          .map(function (o) { return '<button type="button" role="radio" data-f="' + o[0] + '" aria-checked="' + (o[0] === "") + '">' + o[1] + " <span>" + o[2] + "</span></button>"; }).join("") + "</div>" +
+          .map(function (o) { return '<button type="button" role="radio" data-f="' + o[0] + '" aria-checked="' + (o[0] === "") + '">' + o[1] + "</button>"; }).join("") + "</div>" +   // v0.9.2: sin cantidades (ya están en el total)
         '<div id="ml"></div>' +
         (pend && !L.envio_cerrado && L.evento.activo !== false ? (porWa ? '<button class="btn lleno wa" id="env-wa">' + ICO_WA.replace("#1FA855", "#fff") + " Enviar por WhatsApp (" + pend + ")</button>"
           : '<button class="btn lleno" id="env">Enviar ' + (pend === 1 ? "1 entrada" : pend + " entradas") + "</button>") : "") + "</div>";
@@ -3305,7 +3311,7 @@ var qrcode = function() {
           if (!r.ok) { if (w) w.close(); toast(msg(r)); return false; }
           return rpc("tk_a_link_invitado", { p_espectaculo: ev, p_compra: id }).then(function (k) {
             if (!k.ok) { if (w) w.close(); toast(msg(k)); return false; }
-            var u = waUrl(k.celular, "Hola " + (k.pila || String(k.nombre).split(" ")[0]) + ", acá está tu entrada para " + pub(E) + ": " + APP + "/e/" + k.link);
+            var u = waUrl(k.celular, "Hola " + (k.pila || String(k.nombre).split(" ")[0]) + ", acá está tu invitación para " + pub(E) + ". Mostrá el QR al llegar: " + APP + "/e/" + k.link);
             if (w) w.location.href = u; else location.href = u;
             var x = inv.filter(function (i) { return i.id === id; })[0];
             if (x) { x.estado = "enviada"; if (x.email) funcion("tk-a-mail", { evento: ev, ids: [id] }); }   // mail de respaldo
@@ -3361,7 +3367,7 @@ var qrcode = function() {
           var w = window.open("", "_blank");
           rpc("tk_a_link_invitado", { p_espectaculo: ev, p_compra: id }).then(function (r) {
             if (!r.ok) { if (w) w.close(); return toast(msg(r)); }
-            var u = waUrl(r.celular, "Hola " + (r.pila || it.getAttribute("data-pila") || String(r.nombre).split(" ")[0]) + ", acá está tu entrada para " + pub(E) + ": " + APP + "/e/" + r.link);
+            var u = waUrl(r.celular, "Hola " + (r.pila || it.getAttribute("data-pila") || String(r.nombre).split(" ")[0]) + ", acá está tu invitación para " + pub(E) + ". Mostrá el QR al llegar: " + APP + "/e/" + r.link);
             if (w) w.location.href = u; else location.href = u;
           });
         }
@@ -3416,12 +3422,12 @@ var qrcode = function() {
     var d = new Date(E.fecha), f = function (x) { return x.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, ""); };
     var t = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Taqui//ES", "BEGIN:VEVENT", "UID:" + link + "@taqui", "DTSTAMP:" + f(new Date()), "DTSTART:" + f(d), "DTEND:" + f(E.hasta ? new Date(E.hasta) : new Date(d.getTime() + 5 * 3600e3)),
       "SUMMARY:" + String(pub(E)).replace(/[,;\n]/g, " "), "LOCATION:" + [E.lugar && E.lugar.nombre, E.lugar && E.lugar.direccion].filter(Boolean).join(" - ").replace(/[,;\n]/g, " "),
-      "DESCRIPTION:Tu entrada: " + APP + "/e/" + link, "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+      "DESCRIPTION:Tu invitación: " + APP + "/e/" + link, "END:VEVENT", "END:VCALENDAR"].join("\r\n");
     // iPhone / iPad: el .ics abre directo el Calendario. Resto (Android, compu): Google Calendar, que funciona también desde el navegador de WhatsApp o Gmail
     if (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) { location.href = "data:text/calendar;charset=utf-8," + encodeURIComponent(t); return; }
     var fin = E.hasta ? new Date(E.hasta) : new Date(d.getTime() + 5 * 3600e3);
     var g = "https://calendar.google.com/calendar/render?action=TEMPLATE&text=" + encodeURIComponent(pub(E)) + "&dates=" + f(d) + "/" + f(fin) +
-      "&location=" + encodeURIComponent([E.lugar && E.lugar.nombre, E.lugar && E.lugar.direccion].filter(Boolean).join(", ")) + "&details=" + encodeURIComponent("Tu entrada: " + APP + "/e/" + link);
+      "&location=" + encodeURIComponent([E.lugar && E.lugar.nombre, E.lugar && E.lugar.direccion].filter(Boolean).join(", ")) + "&details=" + encodeURIComponent("Tu invitación: " + APP + "/e/" + link);
     var a = document.createElement("a"); a.href = g; a.target = "_blank"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove();
   }
   function pub(e) { return (e && e.titulo) || ""; }   // nombre del evento: lo ven invitados y organizadores (mail, WhatsApp, entrada)
@@ -3458,11 +3464,11 @@ var qrcode = function() {
       var principal;
       if (en.ingreso_at) principal = '<div class="estado" style="background:#E6F4EC"><div class="ic" style="background:#1F8A4C">✓</div><div class="col" style="gap:4px"><b>Ya ingresaste</b><span class="chico">' + h(fecha(en.ingreso_at)) + ". ¡Que lo disfrutes!</span></div></div>";
       else if (R.terminado) principal = '<div class="estado" style="background:#EEE8F2"><div class="ic" style="background:#6B5A77">i</div><div class="col" style="gap:4px"><b>El evento ya terminó</b><span class="chico">Gracias por venir.</span></div></div>';
-      else principal = '<div class="qr"><div class="cod" id="qr" aria-label="Código QR de tu entrada"></div><b style="font-family:Fredoka,Nunito,sans-serif;font-size:20px">' + h(R.invitado.nombre) + '</b>' +
+      else principal = '<div class="qr"><div class="cod" id="qr" aria-label="Código QR de tu invitación"></div><b style="font-family:Fredoka,Nunito,sans-serif;font-size:20px">' + h(R.invitado.nombre) + '</b>' +
         '<div class="bar"><div id="qr-b" style="width:100%"></div></div><span class="chico" id="qr-t"></span></div>' +
         '<p class="chico" style="text-align:center">En la puerta mostrá el QR</p>';
       var barraVista = vista ? '<div class="vista-barra"><a href="/ev/' + vista + '/publicar" data-ir>‹ Volver</a><b>Vista previa de la entrada</b></div>' : "";
-      poner(barraVista + top + '<main class="cont ang"><span style="font-size:16px">Hola <b>' + h(String(R.invitado.nombre).split(" ")[0]) + "</b>, esta es tu entrada.</span>" + principal +
+      poner(barraVista + top + '<main class="cont ang"><span style="font-size:16px">Hola <b>' + h(String(R.invitado.nombre).split(" ")[0]) + "</b>, esta es tu invitación.</span>" + principal +
         '<div class="col" style="gap:8px;font-size:14px">' + (dir ? '<div class="fila"><span class="chico" style="width:84px">Dónde</span><b>' + h(dir) + "</b></div>" : "") +
         (E.dress_code ? '<div class="fila"><span class="chico" style="width:84px">Dress code</span><b>' + h(E.dress_code) + "</b></div>" : "") + "</div>" +
         '<div class="fila">' + (dir ? '<a class="btn sec" style="flex:1" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(dir) + '">Cómo llegar</a>' : "") +
