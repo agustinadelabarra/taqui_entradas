@@ -42,6 +42,10 @@
       "destination": "/api/i?t=:t"
     },
     {
+      "source": "/e/:t",
+      "destination": "/api/i?e=:t"
+    },
+    {
       "source": "/((?!app\\.js$|api/).*)",
       "destination": "/index.html"
     }
