@@ -2430,7 +2430,7 @@ var qrcode = function() {
     var ext = (archivo.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5);
     var ruta = prod + "/" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7) + "." + ext;
     var tok;
-    var mandar = function (r, cuerpo, tipo) { return fetch(SB + "/storage/v1/object/tk-imagenes/" + r, { method: "POST", headers: { apikey: ANON, Authorization: "Bearer " + tok, "Content-Type": tipo, "x-upsert": "true" }, body: cuerpo }); };
+    var mandar = function (r, cuerpo, tipo) { return fetch(SB + "/storage/v1/object/tk-imagenes/" + r, { method: "POST", headers: { apikey: ANON, Authorization: "Bearer " + tok, "Content-Type": tipo, "x-upsert": "false" }, body: cuerpo }); };
     return token().then(function (t) { tok = t; return mandar(ruta, archivo, archivo.type); })
       .then(function (r) {
         if (!r.ok) return null;
