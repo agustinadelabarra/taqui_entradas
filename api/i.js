@@ -1,7 +1,8 @@
 // Vista previa de los links de Taqui (WhatsApp y otras apps leen las etiquetas og:).
 // Vercel envía acá /i/<token> (inscripción de organizadores) y /e/<link> (entrada del invitado) (vercel.json);
 // se devuelve la misma app con el título, la fecha, el lugar y el flyer del evento.
-const SB = "https://zvvcodeqfscqvunogppg.supabase.co", ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inp2dmNvZGVxZnNjcXZ1bm9ncHBnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA1NTgxMTksImV4cCI6MjA5NjEzNDExOX0.CrmSFILnBGoLcpzMW9QeAI_QUqbxwRWB-CTdB4Au11Y";
+// Base según la dirección: producción solo en la de producción; cualquier otra (pruebas) usa Pool Manager
+const BASES = { prod: { host: "taquientradas.vercel.app", sb: "https://yxtxegzpwhhcdodvmnyl.supabase.co", anon: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inl4dHhlZ3pwd2hoY2RvZHZtbnlsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE3MTk1MTMsImV4cCI6MjA5NzI5NTUxM30.hWAokkfd-sEjrHXLcff2MQx3rMTrliZmtNA9GFFF59s" }, dev: { sb: "https://zvvcodeqfscqvunogppg.supabase.co", anon: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inp2dmNvZGVxZnNjcXZ1bm9ncHBnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA1NTgxMTksImV4cCI6MjA5NjEzNDExOX0.CrmSFILnBGoLcpzMW9QeAI_QUqbxwRWB-CTdB4Au11Y" } };
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const DIAS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
@@ -14,6 +15,7 @@ module.exports = async (req, res) => {
   const q = req.query || {}, esEntrada = !!q.e;
   const t = String(q.e || q.t || "").replace(/[^a-zA-Z0-9]/g, "").slice(0, 64);
   const host = req.headers.host;
+  const { sb: SB, anon: ANON } = host === BASES.prod.host ? BASES.prod : BASES.dev;
   let html = "";
   try { html = await (await fetch(`https://${host}/index.html`)).text(); } catch (e) {}
   let ev = null;
@@ -52,4 +54,5 @@ module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "public, max-age=0, s-maxage=300");
   res.status(200).send(html || "<!doctype html><title>Taqui</title>");
 };
+
 
