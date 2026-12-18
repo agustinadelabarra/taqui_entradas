@@ -2388,7 +2388,16 @@ var qrcode = function() {
   function guardar(s) { S = s; try { s ? localStorage.setItem("tka_s", JSON.stringify(s)) : localStorage.removeItem("tka_s"); } catch (e) {} }
   function sesionDe(j) {
     var md = (j.user && j.user.user_metadata) || {};   // con Google viene el nombre de la cuenta
-    return { at: j.access_token, rt: j.refresh_token, exp: +j.expires_at || Math.floor(Date.now() / 1000) + (+j.expires_in || 3600), nom: md.full_name || md.name || (S && S.nom) || "" };
+    return { at: j.access_token, rt: j.refresh_token, exp: +j.expires_at || Math.floor(Date.now() / 1000) + (+j.expires_in || 3600), nom: md.full_name || md.name || (S && S.nom) || "", em: (j.user && j.user.email) || (S && S.em) || "" };
+  }
+  function miMail() {   // v0.9.4: con qué cuenta se entró; las sesiones viejas lo sacan del token
+    if (!S) return ""; if (S.em) return S.em;
+    try { var p = S.at.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); return JSON.parse(decodeURIComponent(escape(atob(p)))).email || ""; } catch (e) { return ""; }
+  }
+  function cuentaHtml() {   // círculo con la inicial; al tocarlo: «Entraste como» + mail + Salir
+    var m = miMail(), ini = (nombreUsuario(m) || m || "?").charAt(0).toUpperCase();
+    return '<div class="cuenta"><button type="button" class="av" data-cuenta aria-haspopup="true" aria-expanded="false" aria-label="Cuenta">' + h(ini) + "</button>" +
+      '<div class="menu-cta oculto" role="menu"><span class="gr">Entraste como</span><b>' + h(m) + '</b><button type="button" class="salir" data-salir role="menuitem">Salir</button></div></div>';
   }
   function nombreUsuario(email, completo) {   // el de la cuenta de Google; si entró con código, sale del mail
     if (S && S.nom) return completo ? S.nom : S.nom.split(" ")[0];
@@ -2497,9 +2506,14 @@ var qrcode = function() {
   function barraUsuario(volver, logo) {
     return '<div class="fila ent"><span class="marca">' + (volver ? '<a class="volver" href="' + h(volver[0]) + '" data-ir>‹ ' + h(volver[1]) + "</a>" : logoTaqui()) + '</span>' +
       '<div class="fila" style="gap:14px">' + (logo ? '<img class="logo-prod" src="' + h(logo) + '" alt="">' : "") +
-      (S ? '<button class="btn txt" style="color:#D8CCE2" data-salir>Salir</button>' : "") + "</div></div>";
+      (S ? cuentaHtml() : "") + "</div></div>";
   }
-  raiz.addEventListener("click", function (e) { if (e.target.closest("[data-salir]")) salir(); });
+  raiz.addEventListener("click", function (e) {
+    if (e.target.closest("[data-salir]")) return salir();
+    var b = e.target.closest("[data-cuenta]"), abierto = $(".cuenta .menu-cta:not(.oculto)");
+    if (abierto && !e.target.closest(".menu-cta")) { abierto.classList.add("oculto"); abierto.previousSibling.setAttribute("aria-expanded", "false"); if (b && b.nextSibling === abierto) return; }
+    if (b) { b.nextSibling.classList.remove("oculto"); b.setAttribute("aria-expanded", "true"); }
+  });
 
   // ---------- login (Google o código por mail) ----------
   function vLogin(titulo, texto) {
@@ -2889,7 +2903,7 @@ var qrcode = function() {
         $("#o-todos").textContent = "Aprobar todos (" + pend + ")"; $("#o-todos").classList.toggle("oculto", pend < 2);
         var fila = function (o) {   // v0.9: solo configuración; los números están en la pestaña Invitados
           var est = o.estado === "pendiente" ? '<span class="st pen">Por aprobar</span>' : o.estado === "rechazado" ? '<span class="st">Rechazado</span>' : '<span class="st env">Aprobado</span>';
-          return '<tr class="item" data-id="' + o.id + '"><td><b>' + h(o.creador ? "Vos" : o.nombre) + '</b><span class="sub-cel" style="display:block">' + h(o.email || "") + "</span></td>" +
+          return '<tr class="item" data-id="' + o.id + '"><td><b>' + h(o.nombre) + '</b><span class="sub-cel" style="display:block">' + h(o.email || "") + "</span></td>" +
             (comun ? "" : '<td class="num">' + (o.estado === "aprobado" ? o.cupo + " entradas" : "") + "</td>") + "<td>" + est + '</td><td class="ac">' +
             (o.estado !== "aprobado" && duena ? '<button class="btn chico" data-ap="aprobado" style="color:#fff">Aprobar</button>' : "") +
             (o.estado === "pendiente" && duena ? '<button class="btn sec chico" data-ap="rechazado">No</button>' : "") +
@@ -2921,10 +2935,11 @@ var qrcode = function() {
         [["no", "No"], ["opcional", "Opcional"], ["obligatorio", "Obligatorio"]].map(function (o) {
           return '<button type="button" role="radio" data-v="' + o[0] + '" aria-checked="' + (v === o[0]) + '"' + (fijo ? " disabled" : "") + ">" + o[1] + "</button>"; }).join("") + "</div></div>";
     }
-    var envio = cfg.envio || "whatsapp";   // sin elegir: WhatsApp por defecto
-    function camposHtml() {   // por WhatsApp: celular obligatorio y mail opcional; por mail: al revés
-      return sel("nombre", "Nombre", true) + sel("apellido", "Apellido", true) +
-        (envio === "whatsapp" ? sel("celular", "Celular", true) + sel("email", "Mail", "opcional") : sel("email", "Mail", true) + sel("celular", "Celular")) +
+    var envio = cfg.envio || "mail";   // sin elegir: mail por defecto (se envía todo junto); WhatsApp es de a uno
+    var fijo = function (t, v) { return '<div class="campo fijo"><span>' + t + '</span><span class="siempre">' + v + "</span></div>"; };   // v0.9.3: lo que no se elige, como texto
+    function camposHtml() {   // por WhatsApp: celular siempre y mail opcional; por mail: mail siempre y celular a elección
+      return fijo("Nombre y apellido", "Siempre") +
+        (envio === "whatsapp" ? fijo("Celular", "Siempre") + fijo("Mail", "Opcional") : fijo("Mail", "Siempre") + sel("celular", "Celular")) +
         sel("dni", "DNI") + sel("responsable", "Adulto responsable");
     }
     var cierres = [[0, "El mismo día del evento"]]; [1, 2, 3, 5, 7, 10, 14, 21, 30].forEach(function (d) { cierres.push([-d, d + (d === 1 ? " día antes" : " días antes")]); });
@@ -2933,21 +2948,22 @@ var qrcode = function() {
     var dSel = E.cierre && base0 ? Math.round((Date.parse(E.cierre) - base0) / 86400000) - 1 : cfg.cierre_dias;
     var yaCerro = E.cierre && Date.parse(E.cierre) <= Date.now();
     var total = E.cupo_total || 0;
-    c.innerHTML = '<section class="tarj"><h2>Entradas</h2>' +
-      (total ? '<div class="fila ent"><span style="font-family:Fredoka,Nunito,sans-serif;font-size:34px;font-weight:600">' + total + ' <span class="chico" style="font-size:14px">entradas en total</span></span><a href="/ev/' + E.id + '/datos" data-ir class="chico">Cambiar</a></div>'
-        : '<div class="fila ent"><span>Entradas en total</span><a href="/ev/' + E.id + '/datos" data-ir class="falta">Falta completar</a></div>') +
+    var fCierre = function (d) { if (!base0) return ""; var f = new Date(cierreDe(d) - 1); return " · " + dia(f.toISOString()); };
+    c.innerHTML = '<section class="tarj compacta">' +   // v0.9.3: una sola tarjeta
+      (total ? '<div class="fila ent"><span class="tot-ent">' + total + ' <span class="chico">entradas</span></span><a href="/ev/' + E.id + '/datos" data-ir class="chico">Cambiar</a></div>'
+        : '<div class="fila ent"><span>Entradas</span><a href="/ev/' + E.id + '/datos" data-ir class="falta">Falta completar</a></div>') +
       '<div class="col" style="gap:6px"><span class="et">Cómo se invita</span>' + modosHtml(modo) + "</div>" +
-      '<div class="dos' + (modo === "cada_uno" ? "" : " oculto") + '" id="op-pp"><label>Personas<input type="number" id="op-p" min="1" max="2000" inputmode="numeric" value="' + (cfg.personas || "") + '"></label>' +
-      '<div class="calc"><span class="et">Entradas por persona</span><b id="op-cpp"></b></div></div></section>' +
-      '<section class="tarj"><h2>Cierre de listas</h2>' +
-      '<select id="op-ci" aria-label="Cierre de listas">' + cierres.map(function (o) { var pas = base0 && cierreDe(o[0]) <= Date.now() && o[0] !== dSel; return '<option value="' + o[0] + '"' + (o[0] === dSel ? " selected" : "") + (pas ? " disabled" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>" +
-      (yaCerro ? '<p class="error" id="op-ci-av">La lista cerró el ' + dia(new Date(Date.parse(E.cierre) - 1).toISOString()) + "</p>" : "") + "</section>" +
-      '<section class="tarj"><h2>Envío de entradas</h2><div class="canal" id="op-envio" role="radiogroup" aria-label="Envío de entradas">' +
-        '<button type="button" role="radio" data-envio="whatsapp" aria-checked="' + (envio === "whatsapp") + '">' + ICO_WA + " WhatsApp</button>" +
-        '<button type="button" role="radio" data-envio="mail" aria-checked="' + (envio === "mail") + '">' + ICO_MAIL + " Mail</button></div></section>" +
-      '<section class="tarj"><h2>Datos de cada invitado</h2><div class="campos" id="op-campos">' + camposHtml() + "</div></section>" +
+      '<div class="dos">' +
+        '<label id="op-pp"' + (modo === "cada_uno" ? "" : ' class="oculto"') + '>Personas<input type="number" id="op-p" min="1" max="2000" inputmode="numeric" value="' + (cfg.personas || "") + '"></label>' +
+        '<label>Cierre de listas<select id="op-ci">' + cierres.map(function (o) { var pas = base0 && cierreDe(o[0]) <= Date.now() && o[0] !== dSel; return '<option value="' + o[0] + '"' + (o[0] === dSel ? " selected" : "") + (pas ? " disabled" : "") + ">" + o[1] + fCierre(o[0]) + "</option>"; }).join("") + "</select></label></div>" +
+      (yaCerro ? '<p class="error" id="op-ci-av">La lista cerró el ' + dia(new Date(Date.parse(E.cierre) - 1).toISOString()) + "</p>" : "") +
+      '<div class="col" style="gap:6px"><span class="et">Envío</span><div class="seg ancho" id="op-envio" role="radiogroup" aria-label="Envío">' +
+        '<button type="button" role="radio" data-envio="mail" aria-checked="' + (envio === "mail") + '">Mail</button>' +
+        '<button type="button" role="radio" data-envio="whatsapp" aria-checked="' + (envio === "whatsapp") + '">WhatsApp</button></div></div>' +
+      '<div class="col" style="gap:2px"><span class="et">Datos de cada invitado</span><div class="campos" id="op-campos">' + camposHtml() + "</div></div></section>" +
       '<button class="btn lleno" id="op-ok">Guardar</button><p class="error" id="op-err"></p>';
-    function porPersona() { var n = parseInt($("#op-p").value, 10); $("#op-cpp").textContent = total && n > 0 ? Math.max(1, Math.floor(total / n)) : "–"; }
+    var bCada = $('[data-modo="cada_uno"]', c), cpp = document.createElement("span"); cpp.id = "op-cpp"; cpp.className = "reparto"; if (bCada) bCada.appendChild(cpp);
+    function porPersona() { var n = parseInt($("#op-p").value, 10); cpp.textContent = modo === "cada_uno" && total && n > 0 ? n + " personas · " + Math.max(1, Math.floor(total / n)) + " c/u" : ""; }
     $("#op-p").addEventListener("input", porPersona); porPersona();
     c.addEventListener("click", function (e) {
       var en = e.target.closest("[data-envio]");
@@ -2957,7 +2973,7 @@ var qrcode = function() {
         $("#op-campos").innerHTML = camposHtml(); return;
       }
       var mo = e.target.closest("[data-modo]");
-      if (mo) { modo = mo.getAttribute("data-modo"); $$("[data-modo]", c).forEach(function (x) { x.setAttribute("aria-checked", x === mo); }); $("#op-pp").classList.toggle("oculto", modo !== "cada_uno"); return; }
+      if (mo) { modo = mo.getAttribute("data-modo"); $$("[data-modo]", c).forEach(function (x) { x.setAttribute("aria-checked", x === mo); }); $("#op-pp").classList.toggle("oculto", modo !== "cada_uno"); porPersona(); return; }
       var b = e.target.closest(".seg button"); if (!b || b.disabled) return; var g = b.parentNode;
       g.setAttribute("data-valor", b.getAttribute("data-v")); $$("button", g).forEach(function (x) { x.setAttribute("aria-checked", x === b); });
     });
@@ -2999,35 +3015,21 @@ var qrcode = function() {
         .map(function (x) { return '<span class="chipm' + (x[2] === "opcional" ? " op" : "") + '">' + x[1] + (x[2] === "opcional" ? " · opcional" : "") + "</span>"; })).join("");
     var cierre = E.cierre ? dia(E.cierre) : (cfg.cierre_dias === 0 ? "Mismo día" : -cfg.cierre_dias + " d antes");
     var libres = cfg.tope_organizadores && E.cupo_total ? Math.max(0, E.cupo_total - cfg.tope_organizadores * cfg.cupo_organizador) : null;
-    c.innerHTML = '<section class="tarj"><div class="res-hero">' +
-        (E.imagen_url ? '<img class="fly" src="' + h(E.imagen_url) + '" alt="">' : '<a class="fly vacio-fly" href="/ev/' + E.id + '/datos" data-ir>Flyer</a>') +
-        '<div class="col" style="gap:14px"><div class="fila ent" style="align-items:flex-start"><h2 class="res-tit">' + h(E.titulo) + "</h2>" + editar("datos") + "</div>" +
-        (E.fecha ? dato("fecha", h(fechaLarga(E.fecha)), h(hr)) : dato("fecha", falta)) +
-        (E.lugar ? dato("lugar", h(l.nombre), l.direccion ? h(l.direccion) : "") : dato("lugar", falta)) +
-        (cfg.dress_code ? dato("dress", h(cfg.dress_code), "Dress code") : "") +
-        "</div></div></section>" +
-      '<section class="tarj"><div class="fila ent"><h2>Entradas</h2>' + editar("entradas") + "</div>" +
-        '<div class="stats">' + caja(E.cupo_total || "–", "entradas") +
-          (modo === "cada_uno" ? caja(cfg.personas, "personas") + caja(cfg.cupo_organizador, "por persona") + caja(cierre, "cierre de listas") :
-           solo || modo ? caja(cierre, "cierre de listas") :
-            caja(cfg.tope_organizadores || "Sin tope", "organizadores") + caja(cfg.cupo_organizador, "por organizador") + caja(cierre, "cierre de listas")) + "</div>" +
-        (modo ? '<div class="otros"><span>' + MODOS.filter(function (m) { return m[0] === modo; })[0][1] + "</span></div>" :
-         cfg.otros_organizadores == null ? '<div class="otros"><span class="falta">Cómo se invita: falta completar</span></div>' :
-          '<div class="otros">' + (solo ? "<span>Sin otros organizadores</span>" : "<span>Organizador " + (cfg.organizador_entra !== false ? "con" : "sin") + " entrada</span>" + (libres != null ? "<span>" + libres + " sin asignar</span>" : "")) + "</div>") +
-        '<div class="fila" style="gap:8px"><span class="chico" style="font-weight:700">Envío de entradas</span>' + (cfg.envio ? '<span class="canal-res">' + (porWa ? ICO_WA + " WhatsApp" : ICO_MAIL + " Mail") + "</span>" : falta) + "</div>" +
-        '<div class="fila" style="gap:8px;flex-wrap:wrap"><span class="chico" style="font-weight:700">Datos de cada invitado</span><div class="chips">' + etiquetas + "</div></div>" +
-        '<a class="btn sec" href="/ev/' + E.id + '/vista" data-ir id="pu-vista">Vista previa de la entrada</a></section>' +
-      '<section class="tarj"><h2>Tu paquete</h2><div class="plan"><div><div style="font-weight:800">' + ["Hasta 200 invitados", "De 201 a 400 invitados", "De 401 a 700 invitados", "Más de 700 invitados"][i] + '</div><span class="chico">Pago único por evento</span></div><b>' + pesos(PRECIOS[i][1]) + "</b></div>" +
-        '<div class="otros">' + ["Hasta 200", "201–400", "401–700", "+700"].map(function (t, k) { return k === i ? "" : "<span>" + t + " · " + pesos(PRECIOS[k][1]) + "</span>"; }).join("") + "</div>" +
-        (E.estado_pub === "borrador" && !(+Pg.pagado) ? '<div id="pu-cupon"><label>Cupón<div class="cup"><input id="pu-cup" maxlength="30" autocomplete="off"><button class="btn sec" id="pu-cup-ok">Aplicar</button></div></label></div>' : "") + "</section>" +
+    var TR = ["Hasta 200", "201 a 400", "401 a 700", "Más de 700"];
+    c.innerHTML = (listo ? "" : '<p class="aviso mal"><a href="/ev/' + E.id + '/datos" data-ir>Datos del evento: falta completar</a></p>') +   // v0.9.3: sin repetir el evento ni la configuración
+      '<section class="tarj"><h2>Paquete por invitados</h2><div class="tramos">' + TR.map(function (t, k) {
+        return '<div class="tr' + (k === i && E.cupo_total ? " on" : "") + '"><span>' + t + (k === i && E.cupo_total ? " · tu evento (" + E.cupo_total + ")" : "") + "</span><b>" + pesos(PRECIOS[k][1]) + "</b></div>"; }).join("") + "</div>" +
+        (E.estado_pub === "borrador" && !(+Pg.pagado) ? '<div id="pu-cupon"><label>Cupón<div class="cup"><input id="pu-cup" maxlength="30" autocomplete="off"><button class="btn sec" id="pu-cup-ok">Aplicar</button></div></label></div>' : "") +
+        '<a class="chico" href="/ev/' + E.id + '/vista" data-ir id="pu-vista" style="font-weight:700">Vista previa de la invitación</a></section>' +
       (E.estado_pub === "publicado" ? '<p class="aviso ok">Evento activo</p>' :
         E.estado_pub === "pagado" ? '<button class="btn lleno" id="pu-ok"' + (listo ? "" : " disabled") + ">Activar</button>" :
         '<button class="btn lleno" id="pu-pagar"' + (listo && E.cupo_total ? "" : " disabled") + ">Pagar " + (E.cupo_total ? pesos(aPagar) + " " : "") + "y activar</button>") +
       '<p class="error" id="pu-err"></p>';
-    var cupon = null;   // a18: cupón aplicado
+    var cupon = null, kCup = "tk_cupon_" + E.id;   // a18: cupón aplicado; v0.9.4: se recuerda al ir a la vista previa y volver
     function pintarCupon(r) {
       cupon = r ? r.codigo : null;
-      $(".plan b").classList.toggle("tach", !!r);
+      try { if (r) sessionStorage.setItem(kCup, r.codigo); else sessionStorage.removeItem(kCup); } catch (e) {}
+      if ($(".tr.on b")) $(".tr.on b").classList.toggle("tach", !!r);
       $("#pu-cupon").innerHTML = r ? '<div class="cup-linea"><span>Cupón <b>' + h(r.codigo) + '</b> · <button class="btn txt" id="pu-cup-x">Quitar</button></span><b style="color:var(--verde)">− ' + pesos(r.descuento) + "</b></div>" +
           '<div class="cup-linea tot"><b>Total</b><b>' + pesos(r.total) + "</b></div>" :
         '<label>Cupón<div class="cup"><input id="pu-cup" maxlength="30" autocomplete="off"><button class="btn sec" id="pu-cup-ok">Aplicar</button></div></label>';
@@ -3039,6 +3041,8 @@ var qrcode = function() {
       var v = $("#pu-cup").value.trim(); if (!v) return;
       rpc("tk_a_cupon_ver", { p_espectaculo: E.id, p_codigo: v }).then(function (r) { if (!r.ok) return ($("#pu-err").textContent = msg(r)); $("#pu-err").textContent = ""; pintarCupon(r); });
     });
+    var cupGuardado = null; try { cupGuardado = sessionStorage.getItem(kCup); } catch (e) {}
+    if (cupGuardado && $("#pu-cup")) rpc("tk_a_cupon_ver", { p_espectaculo: E.id, p_codigo: cupGuardado }).then(function (r) { if (r.ok && $("#pu-cupon")) pintarCupon(r); else try { sessionStorage.removeItem(kCup); } catch (e) {} });
     if ($("#pu-pagar")) $("#pu-pagar").onclick = function () { var b = this; b.disabled = true; $("#pu-err").textContent = ""; pagarMp(E.id, null, "publicar", function (m) { b.disabled = false; $("#pu-err").textContent = m; }, cupon); };
     if ($("#pu-ok")) $("#pu-ok").onclick = function () { rpc("tk_a_publicar", { p_espectaculo: E.id }).then(function (r) { if (!r.ok) return ($("#pu-err").textContent = msg(r)); toast("Activado"); ir(E.config.otros_organizadores === false ? "/o/" + E.id : "/ev/" + E.id + "/organizadores"); }); };
   }
@@ -3049,7 +3053,7 @@ var qrcode = function() {
     rpc("tk_a_inscripcion_info", { p_token: tok }).then(function (I) {
       if (!I.ok) return poner(cab('<span class="marca">' + logoTaqui() + '</span>') + '<main class="cont ang"><p class="aviso mal">' + h(msg(I)) + "</p></main>");
       var ev = I.evento;
-      var top = cabEv(ev.imagen_url, '<div class="fila ent"><span class="marca">' + (ev.productora ? h(ev.productora) : logoTaqui()) + "</span>" + (S ? '<button class="btn txt" style="color:#D8CCE2" data-salir>Salir</button>' : "") + "</div>" +
+      var top = cabEv(ev.imagen_url, '<div class="fila ent"><span class="marca">' + (ev.productora ? h(ev.productora) : logoTaqui()) + "</span>" + (S ? cuentaHtml() : "") + "</div>" +
         '<div class="fila ev-fila">' + (ev.imagen_url ? '<img class="flyer ev" src="' + h(ev.imagen_url) + '" alt="">' : "") +
         '<div class="col" style="gap:4px"><h1>' + h(pub(ev)) + '</h1><span class="sub">' + (ev.fecha ? h(fecha(ev.fecha)) : "") + (ev.lugar ? " · " + h(ev.lugar) : "") + "</span></div></div>");
       var cuerpo;
@@ -3128,7 +3132,7 @@ var qrcode = function() {
         var abre = o.soy || (R && R.ver_listas && o.invitados);
         var sub = cadaUno && o.cupo != null ? "<span>" + o.cupo + " entradas · " + Math.max(0, o.cupo - o.cargados) + " disponibles</span>" : "";
         return '<div class="rg org' + (o.soy ? " abierto" : "") + (abre ? "" : " fija") + '" data-org="' + (o.soy ? "yo" : k) + '"' + (abre ? ' role="button" tabindex="0" aria-expanded="' + !!o.soy + '"' : "") + '>' +
-          '<div class="nm">' + (abre ? '<span class="car" aria-hidden="true"></span>' : '<span class="car"></span>') + '<b>' + h(o.soy ? "Vos" : o.nombre) + "</b>" + sub + "</div>" + nums(o) + "</div>" +
+          '<div class="nm">' + (abre ? '<span class="car" aria-hidden="true"></span>' : '<span class="car"></span>') + '<b>' + h(o.nombre) + "</b>" + sub + "</div>" + nums(o) + "</div>" +
           (o.soy ? propio : abre ? '<div class="org-cuerpo oculto" data-cuerpo="' + k + '"></div>' : "");
       }).join("");
       ponerL(top + '<main class="cont lista-ancha">' +
@@ -3467,7 +3471,7 @@ var qrcode = function() {
       else principal = '<div class="qr"><div class="cod" id="qr" aria-label="Código QR de tu invitación"></div><b style="font-family:Fredoka,Nunito,sans-serif;font-size:20px">' + h(R.invitado.nombre) + '</b>' +
         '<div class="bar"><div id="qr-b" style="width:100%"></div></div><span class="chico" id="qr-t"></span></div>' +
         '<p class="chico" style="text-align:center">En la puerta mostrá el QR</p>';
-      var barraVista = vista ? '<div class="vista-barra"><a href="/ev/' + vista + '/publicar" data-ir>‹ Volver</a><b>Vista previa de la entrada</b></div>' : "";
+      var barraVista = vista ? '<div class="vista-barra"><a href="/ev/' + vista + '/publicar" data-ir>‹ Volver</a><b>Vista previa de la invitación</b></div>' : "";
       poner(barraVista + top + '<main class="cont ang"><span style="font-size:16px">Hola <b>' + h(String(R.invitado.nombre).split(" ")[0]) + "</b>, esta es tu invitación.</span>" + principal +
         '<div class="col" style="gap:8px;font-size:14px">' + (dir ? '<div class="fila"><span class="chico" style="width:84px">Dónde</span><b>' + h(dir) + "</b></div>" : "") +
         (E.dress_code ? '<div class="fila"><span class="chico" style="width:84px">Dress code</span><b>' + h(E.dress_code) + "</b></div>" : "") + "</div>" +
