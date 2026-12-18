@@ -2388,7 +2388,16 @@ var qrcode = function() {
   function guardar(s) { S = s; try { s ? localStorage.setItem("tka_s", JSON.stringify(s)) : localStorage.removeItem("tka_s"); } catch (e) {} }
   function sesionDe(j) {
     var md = (j.user && j.user.user_metadata) || {};   // con Google viene el nombre de la cuenta
-    return { at: j.access_token, rt: j.refresh_token, exp: +j.expires_at || Math.floor(Date.now() / 1000) + (+j.expires_in || 3600), nom: md.full_name || md.name || (S && S.nom) || "" };
+    return { at: j.access_token, rt: j.refresh_token, exp: +j.expires_at || Math.floor(Date.now() / 1000) + (+j.expires_in || 3600), nom: md.full_name || md.name || (S && S.nom) || "", em: (j.user && j.user.email) || (S && S.em) || "" };
+  }
+  function miMail() {   // v0.9.4: con qué cuenta se entró; las sesiones viejas lo sacan del token
+    if (!S) return ""; if (S.em) return S.em;
+    try { var p = S.at.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"); return JSON.parse(decodeURIComponent(escape(atob(p)))).email || ""; } catch (e) { return ""; }
+  }
+  function cuentaHtml() {   // círculo con la inicial; al tocarlo: «Entraste como» + mail + Salir
+    var m = miMail(), ini = (nombreUsuario(m) || m || "?").charAt(0).toUpperCase();
+    return '<div class="cuenta"><button type="button" class="av" data-cuenta aria-haspopup="true" aria-expanded="false" aria-label="Cuenta">' + h(ini) + "</button>" +
+      '<div class="menu-cta oculto" role="menu"><span class="gr">Entraste como</span><b>' + h(m) + '</b><button type="button" class="salir" data-salir role="menuitem">Salir</button></div></div>';
   }
   function nombreUsuario(email, completo) {   // el de la cuenta de Google; si entró con código, sale del mail
     if (S && S.nom) return completo ? S.nom : S.nom.split(" ")[0];
@@ -2497,9 +2506,14 @@ var qrcode = function() {
   function barraUsuario(volver, logo) {
     return '<div class="fila ent"><span class="marca">' + (volver ? '<a class="volver" href="' + h(volver[0]) + '" data-ir>‹ ' + h(volver[1]) + "</a>" : logoTaqui()) + '</span>' +
       '<div class="fila" style="gap:14px">' + (logo ? '<img class="logo-prod" src="' + h(logo) + '" alt="">' : "") +
-      (S ? '<button class="btn txt" style="color:#D8CCE2" data-salir>Salir</button>' : "") + "</div></div>";
+      (S ? cuentaHtml() : "") + "</div></div>";
   }
-  raiz.addEventListener("click", function (e) { if (e.target.closest("[data-salir]")) salir(); });
+  raiz.addEventListener("click", function (e) {
+    if (e.target.closest("[data-salir]")) return salir();
+    var b = e.target.closest("[data-cuenta]"), abierto = $(".cuenta .menu-cta:not(.oculto)");
+    if (abierto && !e.target.closest(".menu-cta")) { abierto.classList.add("oculto"); abierto.previousSibling.setAttribute("aria-expanded", "false"); if (b && b.nextSibling === abierto) return; }
+    if (b) { b.nextSibling.classList.remove("oculto"); b.setAttribute("aria-expanded", "true"); }
+  });
 
   // ---------- login (Google o código por mail) ----------
   function vLogin(titulo, texto) {
@@ -2889,7 +2903,7 @@ var qrcode = function() {
         $("#o-todos").textContent = "Aprobar todos (" + pend + ")"; $("#o-todos").classList.toggle("oculto", pend < 2);
         var fila = function (o) {   // v0.9: solo configuración; los números están en la pestaña Invitados
           var est = o.estado === "pendiente" ? '<span class="st pen">Por aprobar</span>' : o.estado === "rechazado" ? '<span class="st">Rechazado</span>' : '<span class="st env">Aprobado</span>';
-          return '<tr class="item" data-id="' + o.id + '"><td><b>' + h(o.creador ? "Vos" : o.nombre) + '</b><span class="sub-cel" style="display:block">' + h(o.email || "") + "</span></td>" +
+          return '<tr class="item" data-id="' + o.id + '"><td><b>' + h(o.nombre) + '</b><span class="sub-cel" style="display:block">' + h(o.email || "") + "</span></td>" +
             (comun ? "" : '<td class="num">' + (o.estado === "aprobado" ? o.cupo + " entradas" : "") + "</td>") + "<td>" + est + '</td><td class="ac">' +
             (o.estado !== "aprobado" && duena ? '<button class="btn chico" data-ap="aprobado" style="color:#fff">Aprobar</button>' : "") +
             (o.estado === "pendiente" && duena ? '<button class="btn sec chico" data-ap="rechazado">No</button>' : "") +
@@ -3011,9 +3025,10 @@ var qrcode = function() {
         E.estado_pub === "pagado" ? '<button class="btn lleno" id="pu-ok"' + (listo ? "" : " disabled") + ">Activar</button>" :
         '<button class="btn lleno" id="pu-pagar"' + (listo && E.cupo_total ? "" : " disabled") + ">Pagar " + (E.cupo_total ? pesos(aPagar) + " " : "") + "y activar</button>") +
       '<p class="error" id="pu-err"></p>';
-    var cupon = null;   // a18: cupón aplicado
+    var cupon = null, kCup = "tk_cupon_" + E.id;   // a18: cupón aplicado; v0.9.4: se recuerda al ir a la vista previa y volver
     function pintarCupon(r) {
       cupon = r ? r.codigo : null;
+      try { if (r) sessionStorage.setItem(kCup, r.codigo); else sessionStorage.removeItem(kCup); } catch (e) {}
       if ($(".tr.on b")) $(".tr.on b").classList.toggle("tach", !!r);
       $("#pu-cupon").innerHTML = r ? '<div class="cup-linea"><span>Cupón <b>' + h(r.codigo) + '</b> · <button class="btn txt" id="pu-cup-x">Quitar</button></span><b style="color:var(--verde)">− ' + pesos(r.descuento) + "</b></div>" +
           '<div class="cup-linea tot"><b>Total</b><b>' + pesos(r.total) + "</b></div>" :
@@ -3026,6 +3041,8 @@ var qrcode = function() {
       var v = $("#pu-cup").value.trim(); if (!v) return;
       rpc("tk_a_cupon_ver", { p_espectaculo: E.id, p_codigo: v }).then(function (r) { if (!r.ok) return ($("#pu-err").textContent = msg(r)); $("#pu-err").textContent = ""; pintarCupon(r); });
     });
+    var cupGuardado = null; try { cupGuardado = sessionStorage.getItem(kCup); } catch (e) {}
+    if (cupGuardado && $("#pu-cup")) rpc("tk_a_cupon_ver", { p_espectaculo: E.id, p_codigo: cupGuardado }).then(function (r) { if (r.ok && $("#pu-cupon")) pintarCupon(r); else try { sessionStorage.removeItem(kCup); } catch (e) {} });
     if ($("#pu-pagar")) $("#pu-pagar").onclick = function () { var b = this; b.disabled = true; $("#pu-err").textContent = ""; pagarMp(E.id, null, "publicar", function (m) { b.disabled = false; $("#pu-err").textContent = m; }, cupon); };
     if ($("#pu-ok")) $("#pu-ok").onclick = function () { rpc("tk_a_publicar", { p_espectaculo: E.id }).then(function (r) { if (!r.ok) return ($("#pu-err").textContent = msg(r)); toast("Activado"); ir(E.config.otros_organizadores === false ? "/o/" + E.id : "/ev/" + E.id + "/organizadores"); }); };
   }
@@ -3036,7 +3053,7 @@ var qrcode = function() {
     rpc("tk_a_inscripcion_info", { p_token: tok }).then(function (I) {
       if (!I.ok) return poner(cab('<span class="marca">' + logoTaqui() + '</span>') + '<main class="cont ang"><p class="aviso mal">' + h(msg(I)) + "</p></main>");
       var ev = I.evento;
-      var top = cabEv(ev.imagen_url, '<div class="fila ent"><span class="marca">' + (ev.productora ? h(ev.productora) : logoTaqui()) + "</span>" + (S ? '<button class="btn txt" style="color:#D8CCE2" data-salir>Salir</button>' : "") + "</div>" +
+      var top = cabEv(ev.imagen_url, '<div class="fila ent"><span class="marca">' + (ev.productora ? h(ev.productora) : logoTaqui()) + "</span>" + (S ? cuentaHtml() : "") + "</div>" +
         '<div class="fila ev-fila">' + (ev.imagen_url ? '<img class="flyer ev" src="' + h(ev.imagen_url) + '" alt="">' : "") +
         '<div class="col" style="gap:4px"><h1>' + h(pub(ev)) + '</h1><span class="sub">' + (ev.fecha ? h(fecha(ev.fecha)) : "") + (ev.lugar ? " · " + h(ev.lugar) : "") + "</span></div></div>");
       var cuerpo;
@@ -3115,7 +3132,7 @@ var qrcode = function() {
         var abre = o.soy || (R && R.ver_listas && o.invitados);
         var sub = cadaUno && o.cupo != null ? "<span>" + o.cupo + " entradas · " + Math.max(0, o.cupo - o.cargados) + " disponibles</span>" : "";
         return '<div class="rg org' + (o.soy ? " abierto" : "") + (abre ? "" : " fija") + '" data-org="' + (o.soy ? "yo" : k) + '"' + (abre ? ' role="button" tabindex="0" aria-expanded="' + !!o.soy + '"' : "") + '>' +
-          '<div class="nm">' + (abre ? '<span class="car" aria-hidden="true"></span>' : '<span class="car"></span>') + '<b>' + h(o.soy ? "Vos" : o.nombre) + "</b>" + sub + "</div>" + nums(o) + "</div>" +
+          '<div class="nm">' + (abre ? '<span class="car" aria-hidden="true"></span>' : '<span class="car"></span>') + '<b>' + h(o.nombre) + "</b>" + sub + "</div>" + nums(o) + "</div>" +
           (o.soy ? propio : abre ? '<div class="org-cuerpo oculto" data-cuerpo="' + k + '"></div>' : "");
       }).join("");
       ponerL(top + '<main class="cont lista-ancha">' +
